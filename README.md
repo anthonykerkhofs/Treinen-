@@ -68,6 +68,40 @@ Transitous is gratis, maar alleen onder deze voorwaarden:
 | `TRANSITOUS_EVERY` | Seconden tussen twee updates voor BE/NL/DE | `90` |
 | `TRANSITOUS_ZOOM` | Detailniveau van de opvraging bij inzoomen (hoger = meer kleine treinen, zwaarder) | `8` |
 | `TRANSITOUS_MAX_TILES` | Hoeveel vakken per ronde hoogstens worden opgehaald | `10` |
+| `NS_API_KEY` | Storingen en werken in Nederland (NS) | leeg = uit |
+| `SNCF_API_KEY` | Storingen en werken in Frankrijk (SNCF) | leeg = uit |
+| `CH_UNPLANNED_KEY` | Onvoorziene storingen in Zwitserland (SIRI-SX Unplanned) | leeg = uit |
+| `CH_API_KEY` | Geplande werken in Zwitserland (SIRI-SX Planned) | leeg = uit |
+
+## Storingen in Nederland, Frankrijk en Zwitserland
+
+Deze drie landen vragen elk een gratis sleutel. Zonder sleutel draait alles gewoon verder, alleen zonder storingen voor dat land.
+
+**Nederland (NS)**
+1. Maak een account op https://apiportal.ns.nl
+2. Ga naar *Products*, kies **Ns-App** en klik op *Subscribe*.
+3. Bij *Profile* zie je je *Primary key*. Dat is `NS_API_KEY`.
+4. Abonneer met dezelfde sleutel ook op de **SpoorKaart API** (als die niet al in je product zit). Dan volgen storingen het echte spoor en verschijnt het hele Nederlandse spoornet op de kaart. Zonder SpoorKaart werkt alles nog, maar dan met rechte lijnen tussen de stations.
+
+**Frankrijk (SNCF)**
+1. Ga naar https://numerique.sncf.com/startup/api/ en vraag daar een gratis token aan.
+2. Je krijgt de sleutel per e-mail. Dat is `SNCF_API_KEY`.
+3. Treinzicht vraagt dit hoogstens elke 10 minuten op, dus ruim binnen de gratis limiet.
+
+**Zwitserland (opentransportdata.swiss)**
+1. Maak een account op https://api-manager.opentransportdata.swiss en log in.
+2. Kies **SIRI-SX Unplanned** → *More info* → *Access with this plan* → maak een app aan. Het token van die app is `CH_UNPLANNED_KEY`.
+3. Doe hetzelfde voor **SIRI-SX Planned**. Dat token is `CH_API_KEY`.
+4. Je vindt de tokens bij je naam rechtsboven → *My apps* → klik op de app → *TOKEN* (de *TOKEN HASH* heb je niet nodig).
+Treinzicht vraagt onvoorziene storingen elke 5 minuten op en geplande werken elk uur (de limiet is 48 per dag).
+
+**In Render toevoegen:** open je dienst *treinzicht* → **Environment** → *Add Environment Variable* → naam (bv. `NS_API_KEY`) en de sleutel als waarde → *Save, rebuild and deploy*. Zet de sleutels nooit in GitHub: je repository is openbaar.
+
+Wat je ziet:
+- **Nederland:** NS-berichten in het Nederlands, met het traject op de kaart (NS geeft de stations met coördinaten mee).
+- **Frankrijk:** meldingen over een lijn, baanvak of station (niet over één losse trein), in het Frans. Een baanvak wordt als rechte lijn tussen begin- en eindstation getekend.
+- **Zwitserland:** spoormeldingen (geen bus of tram), in het Duits; de plaatsen worden via Transitous op de kaart gezet.
+- Ververst: NS en Zwitserse storingen elke 5 minuten, SNCF elke 10 minuten, Zwitserse werken elk uur, en alleen als iemand de site bekijkt.
 
 ## Station toevoegen
 

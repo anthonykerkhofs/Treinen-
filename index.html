@@ -64,6 +64,8 @@ main{position:relative;height:calc(100% - 60px)}
 #chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:15px;font-weight:500;box-shadow:0 2px 10px #0002}
 .chip i{width:11px;height:11px;border-radius:3px;flex:none}
+.cdet{border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden}.cdet>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;font:600 18px/1.2 'Barlow Condensed',sans-serif;color:var(--ink)}.cdet>summary::-webkit-details-marker{display:none}.cdet>summary::after{content:'';margin-left:auto;width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .15s}.cdet[open]>summary::after{transform:rotate(-135deg)}.cdet>summary .cnt{display:flex;gap:6px;font:600 13px Barlow,sans-serif}.cdet>summary .cnt span{padding:2px 8px;border-radius:99px;color:#fff}.cdet .cb{padding:0 10px 10px}
+#attr{position:absolute;right:76px;bottom:6px;font-size:11px;color:var(--mut);background:color-mix(in srgb,var(--bg) 75%,transparent);padding:2px 6px;border-radius:6px;pointer-events:auto;z-index:4}#attr a{color:inherit}
 .chip[aria-pressed=false]{color:var(--mut)}.chip[aria-pressed=false] i{background:transparent!important;box-shadow:inset 0 0 0 1.5px var(--mut)}
 .chip.f{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .chip.f b{background:var(--acc);color:#fff;border-radius:99px;padding:0 7px;font-size:13px}
@@ -89,7 +91,7 @@ a.btn{text-decoration:none;color:inherit}a.btn.pri{color:#fff}
 #toast{position:absolute;z-index:8;top:14px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #toast div{background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:11px;box-shadow:0 8px 28px #0005;font-weight:500;animation:tin .3s}
 @keyframes tin{from{opacity:0;transform:translateY(-8px)}}
-@media(max-width:899px){#chips{left:8px;right:8px;top:8px}#time{left:8px;top:60px;bottom:auto}#zc{right:8px;top:60px;bottom:auto}#clk{font-size:13px;white-space:normal;max-width:160px;line-height:1.2}#fpop{top:60px;left:8px;right:8px;width:auto}#lpop{right:66px;top:60px;bottom:auto}}
+@media(max-width:899px){#attr{right:auto;left:8px;bottom:auto;top:112px;font-size:10px}#chips{left:8px;right:8px;top:8px}#time{left:8px;top:60px;bottom:auto}#zc{right:8px;top:60px;bottom:auto}#clk{font-size:13px;white-space:normal;max-width:160px;line-height:1.2}#fpop{top:60px;left:8px;right:8px;width:auto}#lpop{right:66px;top:60px;bottom:auto}}
 </style>
 <main id="main">
   <canvas id="map" aria-label="Kaart met treinen"></canvas>
@@ -104,14 +106,16 @@ a.btn{text-decoration:none;color:inherit}a.btn.pri{color:#fff}
     <div class="row"><button class="btn" id="fReset">Wissen</button><button class="btn pri" id="fClose">Klaar</button></div>
   </div>
   <div id="lpop" class="pop" role="dialog" aria-label="Kaartlagen">
-    <label class="chk"><input type="checkbox" id="lPorts" checked>Stations tonen</label>
-    <label class="chk"><input type="checkbox" id="lHin" checked>Storingen en werken (België)</label>
+    <label class="chk"><input type="checkbox" id="lPorts" checked>Stations en stopplaatsen</label>
+    <label class="chk"><input type="checkbox" id="lOrm" checked>Spoornet Europa (OpenRailwayMap)</label>
+    <label class="chk"><input type="checkbox" id="lHin" checked>Storingen en werken</label>
     <label class="chk"><input type="checkbox" id="lTcr">Werken lange termijn (Infrabel)</label>
-    <label class="chk"><input type="checkbox" id="lLines" checked>Belgisch spoornet</label>
+    <label class="chk"><input type="checkbox" id="lLines" checked>Lijnnummers België en Nederland</label>
     <label class="chk"><input type="checkbox" id="lOw">Overwegen (België)</label>
     <label class="chk"><input type="checkbox" id="lClus">Groeperen bij uitzoomen</label>
     <label class="chk"><input type="checkbox" id="lGrat" checked>Lengte- en breedtegraden</label>
   </div>
+  <div id="attr">Spoornet: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, stijl <a href="http://www.openrailwaymap.org/" target="_blank" rel="noopener">OpenRailwayMap</a> (CC BY-SA 2.0)</div>
   <div id="time" class="ctl" aria-label="Status">
     <button id="rf" aria-label="Nu vernieuwen"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 3v4h-4"/></svg></button>
     <span id="clk"></span>
@@ -243,7 +247,7 @@ function badge(){const b=$('#badge');const st=conn==='down'?['Geen verbinding','
 const proj=d3.geoMercator().scale(1000/(2*Math.PI)).translate([500,500]);
 const cv=$('#map'),ctx=cv.getContext('2d'),probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
 let C={},W=0,H=0,dpr=1,tf=d3.zoomIdentity,land1=null,land5=null,sel=null,selP=null,hov=null,inView=0;
-const LAY={ports:true,clus:false,grat:true,lines:true,ow:false,hin:true,tcr:false};
+const LAY={orm:true,ports:true,clus:false,grat:true,lines:true,ow:false,hin:true,tcr:false};
 function colors(){const g=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};for(const v of['--sea','--land','--coast','--grat','--ink','--bg','--acc','--mut'])C[v.slice(2)]=g(v);for(const k of CK)C[k]=g('--t-'+CAT[k][1])}
 colors();new MutationObserver(colors).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',colors);
 const gp=d3.geoPath(proj);
@@ -268,13 +272,23 @@ Promise.all(['land-110m.json','land-50m.json'].map((u,i)=>fetch(u).then(r=>r.jso
 function pos(v,t){if(v.v>3&&v.b!=null){const h=Math.min(t-v.t0,2e4)/3.6e6,d=v.v*h,r=v.b*Math.PI/180;return[v.lo+d*Math.sin(r)/(111.2*Math.cos(v.la*Math.PI/180)),v.la+d*Math.cos(r)/111.2]}return[v.lo,v.la]}
 function cap(x,y,b,sz){const r=b*Math.PI/180,sn=Math.sin(r),cs=Math.cos(r),l=sz*1.5,w=sz*.6;const P=[[-w,-l],[w,-l],[w,l],[-w,l]];ctx.moveTo(x+(P[0][0]*cs-P[0][1]*sn),y+(P[0][0]*sn+P[0][1]*cs));for(const [a,c] of P.slice(1))ctx.lineTo(x+(a*cs-c*sn),y+(a*sn+c*cs));ctx.closePath();ctx.moveTo(x+(-w*cs+l*sn),y+(-w*sn-l*cs));ctx.lineTo(x+(l*1.45*sn),y+(-l*1.45*cs));ctx.lineTo(x+(w*cs+l*sn),y+(w*sn-l*cs));ctx.closePath()}
 let clusters=[];
+const dk=()=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(C.bg||'');return m?(+m[1]+ +m[2]+ +m[3])<380:false};
+const TL=new Map();let tlN=0;
+function tile(z,x,y){const k=z+'/'+x+'/'+y;let e=TL.get(k);if(e){e.u=++tlN;return e.ok?e.img:null}if(TL.size>500){const a=[...TL.entries()].sort((p,q)=>p[1].u-q[1].u);for(let i=0;i<150;i++)TL.delete(a[i][0])}const img=new Image();e={img,ok:false,u:++tlN};img.onload=()=>e.ok=true;img.onerror=()=>e.bad=true;img.src='https://tiles.openrailwaymap.org/standard/'+k+'.png';TL.set(k,e);return null}
+function drawTiles(t){const zt=Math.max(2,Math.min(18,Math.round(Math.log2(1000*t.k/256)))),n=2**zt,s=1000/n;
+  const x0=Math.max(0,Math.floor(-t.x/t.k/s)),x1=Math.min(n-1,Math.floor((W-t.x)/t.k/s)),y0=Math.max(0,Math.floor(-t.y/t.k/s)),y1=Math.min(n-1,Math.floor((H-t.y)/t.k/s));
+  if((x1-x0+1)*(y1-y0+1)>80)return;ctx.globalAlpha=dk()?.8:.95;ctx.imageSmoothingEnabled=true;
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const im=tile(zt,x,y);if(im){ctx.drawImage(im,x*s,y*s,s+.3/t.k,s+.3/t.k);continue}
+    for(let d=1;d<=3&&zt-d>=2;d++){const pz=zt-d,f=2**d,px=x>>d,py=y>>d,e=TL.get(pz+'/'+px+'/'+py);if(e&&e.ok){const ps=1000/2**pz,sw=256/f;ctx.drawImage(e.img,(x-px*f)*sw,(y-py*f)*sw,sw,sw,x*s,y*s,s,s);break}}}
+  ctx.globalAlpha=1}
 function draw(){
   const t=tf,z=t.k/1.4,T=Date.now();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=C.sea;ctx.fillRect(0,0,W,H);
   ctx.save();ctx.translate(t.x,t.y);ctx.scale(t.k,t.k);
   if(LAY.grat){ctx.strokeStyle=C.grat;ctx.lineWidth=1/t.k;ctx.stroke(grat)}
   const lp=z>2.5&&land5?land5:land1;if(lp){ctx.fillStyle=C.land;ctx.fill(lp);ctx.strokeStyle=C.coast;ctx.lineWidth=.9/t.k;ctx.stroke(lp)}
   if(BORD){ctx.strokeStyle=C.ink;ctx.globalAlpha=.55;ctx.lineWidth=(z<10?1.1:1.8)/t.k;ctx.setLineDash([]);ctx.stroke(BORD);ctx.globalAlpha=1}
-  if(LAY.lines&&IBL){ctx.strokeStyle=C.mut;ctx.globalAlpha=z<15?.45:.7;ctx.lineWidth=(z<15?.8:z<60?1.3:2)/t.k;ctx.stroke(IBL);ctx.globalAlpha=1}
+  if(LAY.orm)drawTiles(t);
+  if(LAY.lines&&IBL&&!LAY.orm){ctx.strokeStyle=C.mut;ctx.globalAlpha=z<15?.45:.7;ctx.lineWidth=(z<15?.8:z<60?1.3:2)/t.k;ctx.stroke(IBL);ctx.globalAlpha=1}
   {const lw=Math.max(3,Math.min(7,z*.12));for(const it of [...(LAY.tcr?HIN.tcr:[]),...(LAY.hin?HIN.items:[])]){const h=HP.get(it.id);if(!h)continue;const on=selH===it.id,col=it.type==='disturbance'?C.acc:it.type==='planned'?C.cargo:C.mut;ctx.lineCap='round';ctx.strokeStyle=col;ctx.globalAlpha=on?.35:.18;ctx.lineWidth=(lw*3)/t.k;ctx.setLineDash([]);ctx.stroke(h.P);ctx.globalAlpha=1;ctx.lineWidth=(on?lw+2:lw)/t.k;if(it.type!=='disturbance')ctx.setLineDash([10/t.k,7/t.k]);ctx.stroke(h.P);ctx.setLineDash([]);ctx.lineCap='butt'}}
   if(DET&&DET.id===sel&&!DET.gone){
     const route=DET.route&&DET.route.length>1?DET.route:(DET.stops||[]).filter(s=>s.lon!=null).map(s=>[s.lon,s.lat]);
@@ -288,7 +302,7 @@ function draw(){
     if(z>=25||p.size>=5||on){const gk=Math.floor((x+r+4)/110)+','+Math.floor(y/18);if(on||!LBL.has(gk)){LBL.add(gk);ctx.fillStyle=C.ink;ctx.strokeStyle=C.bg;ctx.lineWidth=3;ctx.strokeText(p.name,x+r+4,y+4);ctx.fillText(p.name,x+r+4,y+4)}}}}
   if(LAY.lines&&IBL&&z>=60){ctx.font='600 11px Barlow,sans-serif';const seen=new Set();for(const [lab,px,py] of lineLab){const x=t.x+t.k*px,y=t.y+t.k*py;if(x<0||x>W||y<0||y>H)continue;const g=lab+'|'+Math.floor(x/160)+','+Math.floor(y/160);if(seen.has(g))continue;seen.add(g);const s='L'+String(lab).replace(/^L/i,'');const w=ctx.measureText(s).width+8;ctx.fillStyle=C.bg;ctx.strokeStyle=C.mut;ctx.lineWidth=1;ctx.beginPath();ctx.rect(x-w/2,y-8,w,16);ctx.fill();ctx.stroke();ctx.fillStyle=C.ink;ctx.textAlign='center';ctx.fillText(s,x,y+4);ctx.textAlign='start'}}
   if(LAY.ow&&IBX&&z>=40){ctx.strokeStyle=C.acc;ctx.lineWidth=2;ctx.beginPath();for(const o of IBX){const q=proj([o[0],o[1]]),x=t.x+t.k*q[0],y=t.y+t.k*q[1];o.sx=x;o.sy=y;if(x<-5||x>W+5||y<-5||y>H+5)continue;ctx.moveTo(x-3.5,y-3.5);ctx.lineTo(x+3.5,y+3.5);ctx.moveTo(x+3.5,y-3.5);ctx.lineTo(x-3.5,y+3.5)}ctx.stroke()}
-  for(const it of [...(LAY.tcr?HIN.tcr:[]),...(LAY.hin?HIN.items:[])]){let p=it.point;if(!p&&it.lines&&it.lines[0]){const c=it.lines[0],m=2*Math.floor(c.length/4);p=[c[m],c[m+1]]}if(!p)continue;const q=proj(p),x=t.x+t.k*q[0],y=t.y+t.k*q[1];it.sx=x;it.sy=y;if(x<-20||x>W+20||y<-20||y>H+20)continue;const col=it.type==='disturbance'?C.acc:it.type==='planned'?C.cargo:C.mut,s2=selH===it.id?13:10;ctx.fillStyle=col;ctx.strokeStyle=C.bg;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y-s2);ctx.lineTo(x+s2*.95,y+s2*.7);ctx.lineTo(x-s2*.95,y+s2*.7);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='700 '+(s2+1)+'px Barlow,sans-serif';ctx.textAlign='center';ctx.fillText('!',x,y+s2*.55);ctx.textAlign='start'}
+  for(const it of [...(LAY.tcr?HIN.tcr:[]),...(LAY.hin?HIN.items:[])]){let p=it.point;if(!p&&it.lines&&it.lines[0]){const c=it.lines[0],m=2*Math.floor(c.length/4);p=c.length===4?[(c[0]+c[2])/2,(c[1]+c[3])/2]:[c[m],c[m+1]]}if(!p)continue;const q=proj(p),x=t.x+t.k*q[0],y=t.y+t.k*q[1];it.sx=x;it.sy=y;if(x<-20||x>W+20||y<-20||y>H+20)continue;const col=it.type==='disturbance'?C.acc:it.type==='planned'?C.cargo:C.mut,s2=selH===it.id?13:10;ctx.fillStyle=col;ctx.strokeStyle=C.bg;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y-s2);ctx.lineTo(x+s2*.95,y+s2*.7);ctx.lineTo(x-s2*.95,y+s2*.7);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='700 '+(s2+1)+'px Barlow,sans-serif';ctx.textAlign='center';ctx.fillText('!',x,y+s2*.55);ctx.textAlign='start'}
   const vs=[];inView=0;
   for(const v of V.values()){v.vis=match(v);if(!v.vis){v.on=false;continue}const p=pos(v,T),q=proj(p);v.plo=p[0];v.pla=p[1];const x=t.x+t.k*q[0],y=t.y+t.k*q[1];v.sx=x;v.sy=y;if(x<-10||x>W+10||y<-10||y>H+10){v.on=false;continue}v.on=true;inView++;vs.push(v)}
   clusters=[];let solo=vs;
@@ -341,7 +355,7 @@ async function loadIB(){try{IBS=await api('/api/infrabel')}catch(e){}}
 let HIN={items:[],tcr:[]},HP=new Map();
 async function loadHin(){try{HIN=await api('/api/hinder');HP=new Map();for(const it of [...HIN.items,...HIN.tcr]){if(!it.lines)continue;const P=new Path2D(),pp=[];for(const c of it.lines){const seg=[];for(let i=0;i<c.length;i+=2){const q=proj([c[i],c[i+1]]);seg.push(q);i?P.lineTo(q[0],q[1]):P.moveTo(q[0],q[1])}pp.push(seg)}HP.set(it.id,{P,pp})}const n=HIN.items.filter(x=>x.type==='disturbance').length,hc=$('#hc');hc.textContent=n;hc.style.display=n?'':'none'}catch(e){}}
 loadHin();setInterval(loadHin,120000);setTimeout(loadHin,30000);
-loadLines();loadIB();setInterval(loadIB,30*60*1000);setTimeout(()=>{if(!IBL)loadLines()},90000);
+loadLines();loadIB();setInterval(loadIB,30*60*1000);setTimeout(loadLines,60000);setTimeout(loadLines,180000);
 setInterval(pollStatus,15000);setInterval(pollPorts,30000);pollStatus();pollPorts();
 
 /* ---------- Filters ---------- */
@@ -350,9 +364,11 @@ const F={types:new Set(CK),stat:'all',reg:'all',min:0};
 const st=v=>v.v<3?'stop':v.delay!=null&&v.delay>=5?'late':'ok';
 const match=v=>F.types.has(v.k)&&(F.stat==='all'||st(v)===F.stat||(F.stat==='ok'&&st(v)==='ok'))&&(F.reg==='all'||v.cc===F.reg)&&(F.min===0||v.v>=F.min);
 const nFilt=()=>(F.stat!=='all')+(F.reg!=='all')+(F.min>0)+(F.types.size<CK.length);
-function renderChips(){const n=nFilt();$('#chips').innerHTML=`<button class="chip f" id="fbtn" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 4h12M4 8h8M6 12h4"/></svg>Filters${n?`<b>${n}</b>`:''}</button>`+CK.map(k=>`<button class="chip" data-chip="${k}" aria-pressed="${F.types.has(k)}"><i style="background:var(--t-${CAT[k][1]})"></i>${CAT[k][0]}</button>`).join('')}
+function renderChips(){const n=nFilt();$('#chips').innerHTML=`<button class="chip f" id="fbtn" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 4h12M4 8h8M6 12h4"/></svg>Filters${n?`<b>${n}</b>`:''}</button>`+`<button class="chip" data-lay="ports" aria-pressed="${LAY.ports}"><i style="border-radius:3px;background:var(--ink)"></i>Stations</button><button class="chip" data-lay="orm" aria-pressed="${LAY.orm}"><i style="border-radius:2px;height:4px;background:var(--ink)"></i>Spoornet</button>`+CK.map(k=>`<button class="chip" data-chip="${k}" aria-pressed="${F.types.has(k)}"><i style="background:var(--t-${CAT[k][1]})"></i>${CAT[k][0]}</button>`).join('')}
 renderChips();
-$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='fbtn'){$('#lpop').classList.remove('on');$('#fpop').classList.toggle('on');return}togType(b.dataset.chip)});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='fbtn'){$('#lpop').classList.remove('on');$('#fpop').classList.toggle('on');return}if(b.dataset.lay){setLay(b.dataset.lay,!LAY[b.dataset.lay]);return}togType(b.dataset.chip)});
+function setLay(k,v){LAY[k]=v;const cb={ports:'#lPorts',orm:'#lOrm'}[k];if(cb)$(cb).checked=v;if(k==='orm')$('#attr').style.display=v?'':'none';try{localStorage.setItem('tz-lay-'+k,v?'1':'0')}catch(e){}renderChips()}
+try{for(const k of ['ports','orm']){const v=localStorage.getItem('tz-lay-'+k);if(v!=null)setLay(k,v==='1')}}catch(e){}
 function togType(k){if(F.types.size===CK.length)F.types=new Set([k]);else if(F.types.has(k)){F.types.delete(k);if(!F.types.size)F.types=new Set(CK)}else F.types.add(k);renderChips();renderPanel()}
 let ccKey='';
 function countries(){const c={};for(const v of V.values())if(v.cc)c[v.cc]=(c[v.cc]||0)+1;const l=Object.keys(c).sort((a,b)=>cn(a).localeCompare(cn(b),'nl'));if(F.reg!=='all'&&!l.includes(F.reg))l.unshift(F.reg);const k=l.join();if(k===ccKey)return;ccKey=k;$('#fFlag').innerHTML='<option value="all">Alle landen</option>'+l.map(x=>`<option value="${x}">${esc(cn(x))}${c[x]?' ('+c[x]+')':''}</option>`).join('');$('#fFlag').value=F.reg}
@@ -363,7 +379,7 @@ $('#fSp').oninput=e=>{F.min=+e.target.value;$('#fSpV').textContent=F.min;renderC
 $('#fReset').onclick=()=>{F.types=new Set(CK);F.stat='all';F.reg='all';F.min=0;$('#fStat').value='all';$('#fFlag').value='all';$('#fSp').value=0;$('#fSpV').textContent=0;renderChips()};
 $('#fClose').onclick=closePops;
 $('#zl').onclick=()=>{$('#fpop').classList.remove('on');$('#lpop').classList.toggle('on')};
-$('#lPorts').onchange=e=>LAY.ports=e.target.checked;$('#lHin').onchange=e=>LAY.hin=e.target.checked;$('#lTcr').onchange=e=>LAY.tcr=e.target.checked;$('#lLines').onchange=e=>{LAY.lines=e.target.checked;if(LAY.lines&&!IBL)loadLines()};$('#lOw').onchange=e=>{LAY.ow=e.target.checked;if(LAY.ow)loadOw()};$('#lClus').onchange=e=>LAY.clus=e.target.checked;$('#lGrat').onchange=e=>LAY.grat=e.target.checked;
+$('#lPorts').onchange=e=>setLay('ports',e.target.checked);$('#lOrm').onchange=e=>setLay('orm',e.target.checked);$('#lHin').onchange=e=>LAY.hin=e.target.checked;$('#lTcr').onchange=e=>LAY.tcr=e.target.checked;$('#lLines').onchange=e=>{LAY.lines=e.target.checked;if(LAY.lines&&!IBL)loadLines()};$('#lOw').onchange=e=>{LAY.ow=e.target.checked;if(LAY.ow)loadOw()};$('#lClus').onchange=e=>LAY.clus=e.target.checked;$('#lGrat').onchange=e=>LAY.grat=e.target.checked;
 function closePops(){document.querySelectorAll('.pop').forEach(p=>p.classList.remove('on'))}
 $('#rf').onclick=()=>{poll();pollStatus();pollPorts()};
 
@@ -393,7 +409,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.srch'))res.classLis
 const pc=$('#pc');let view={tab:'ov'};
 const ic={back:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4l-6 6 6 6"/></svg>',star:f=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="${f?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`,tgt:'<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4"/></svg>'};
 const bar=(lab,col,n,max,attr,off)=>`<button class="bar${off?' off':''}" ${attr}><span class="l">${col?`<i style="background:${col}"></i>`:''}${lab}</span><span class="n">${fmt(n)}</span><span class="k"><span style="width:${max?n/max*100:0}%;${col?'background:'+col:''}"></span></span></button>`;
-const SRC='Finland: Fintraffic / digitraffic.fi (CC BY 4.0), echte GPS. Overige landen: <a href="https://transitous.org/sources/" style="color:inherit">Transitous en zijn bronnen</a>, positie berekend uit dienstregeling en realtime vertraging. Gebieden worden opgehaald zodra je ernaar kijkt. België extra: Infrabel Open Data en NMBS-berichten.';
+const SRC='Spoornet: © OpenStreetMap-bijdragers, stijl OpenRailwayMap (CC BY-SA 2.0). Finland: Fintraffic / digitraffic.fi (CC BY 4.0), echte GPS. Overige landen: <a href="https://transitous.org/sources/" style="color:inherit">Transitous en zijn bronnen</a>, positie berekend uit dienstregeling en realtime vertraging. Gebieden worden opgehaald zodra je ernaar kijkt. België extra: Infrabel Open Data en NMBS-berichten.';
 function ovHTML(){
   let mov=0,stop=0,late=0,tot=0,dS=0,dN=0;const ty={},cc={};
   for(const v of V.values()){if(!v.vis)continue;tot++;v.v>=3?mov++:stop++;if(v.delay!=null){dS+=Math.max(0,v.delay);dN++;if(v.delay>=5)late++}ty[v.k]=(ty[v.k]||0)+1;if(v.cc)cc[v.cc]=(cc[v.cc]||0)+1}
@@ -435,20 +451,22 @@ function ydHTML(){const d=YDT;const top=`<div class="dtop"><button class="ib" da
 const hfmt=new Intl.DateTimeFormat('nl-BE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const dd2=x=>{if(!x)return'';const t=Date.parse(x);return isNaN(t)?String(x):new Date(t).toLocaleDateString('nl-BE',{day:'numeric',month:'short',year:'numeric'})};
 const hzCol=t=>t==='disturbance'?'var(--acc)':t==='planned'?'var(--t-blk)':'var(--mut)';
+const SRCN={nmbs:'NMBS',fintraffic:'Fintraffic',ns:'NS',sncf:'SNCF',ch:'SBB / öV Schweiz',infrabel:'Infrabel'},LANGN={en:'Engels',fr:'Frans',de:'Duits',it:'Italiaans'};
 const hzRow=it=>`<button data-hz="${esc(it.id)}"><i style="background:${hzCol(it.type)}"></i><span>${esc(it.title)}<small>${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')+(it.desc?' · '+it.desc:'')):esc((it.desc||'').slice(0,90))}</small></span><em>${it.ts?hfmt.format(new Date(it.ts)).replace(',',''):''}${!it.lines&&!it.point?'<br><small>niet op kaart</small>':''}</em></button>`;
+const HOPEN=new Set();document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.cc!=null){d.open?HOPEN.add(d.dataset.cc):HOPEN.delete(d.dataset.cc)}},true);
 function hinHTML(){const all=HIN.items||[],T=HIN.tcr||[],by={};for(const it of all)(by[it.cc||'']=by[it.cc||'']||[]).push(it);
   const order=Object.keys(by).sort((a,b)=>a==='BE'?-1:b==='BE'?1:cn(a).localeCompare(cn(b),'nl'));const nD=all.filter(x=>x.type==='disturbance').length;
   return`<h2>Hinder op het spoor</h2><div class="dsub">${nD} storing${nD===1?'':'en'} · ${all.length-nD} geplande werken of beperkingen${HIN.err?`<br><b style="color:var(--acc)">${esc(HIN.err)}</b>`:''}</div>
-  ${order.map(cc=>{const L=by[cc],D=L.filter(x=>x.type==='disturbance'),P=L.filter(x=>x.type!=='disturbance');return`<h3 class="s" style="color:var(--ink);font-size:17px">${esc(cn(cc)||'Overig')}</h3>${D.length?`<div class="lst">${D.map(hzRow).join('')}</div>`:''}${P.length?`<details${D.length?'':' open'} style="margin-top:4px"><summary style="cursor:pointer;color:var(--mut);font-weight:600;padding:6px 0">Geplande werken (${P.length})</summary><div class="lst">${P.slice(0,60).map(hzRow).join('')}</div></details>`:''}`}).join('')||'<div class="empty">Geen storingen of werken gemeld</div>'}
+  ${order.map(cc=>{const L=by[cc],D=L.filter(x=>x.type==='disturbance'),P=L.filter(x=>x.type!=='disturbance');return`<details class="cdet" data-cc="${esc(cc)}"${HOPEN.has(cc)?' open':''}><summary>${esc(cn(cc)||'Overig')}<span class="cnt">${D.length?`<span style="background:var(--acc)">${D.length} storing${D.length===1?'':'en'}</span>`:''}${P.length?`<span style="background:${hzCol('planned')}">${P.length} werk${P.length===1?'':'en'}</span>`:''}</span></summary><div class="cb">${D.length?`<div class="lst">${D.map(hzRow).join('')}</div>`:'<p class="note" style="margin:4px 4px 8px">Geen storingen op dit moment.</p>'}${P.length?`<details style="margin-top:4px"${HOPEN.has(cc+'#p')?' open':''} data-cc="${esc(cc)}#p"><summary style="cursor:pointer;color:var(--mut);font-weight:600;padding:6px 4px">Geplande werken (${P.length})</summary><div class="lst">${P.slice(0,60).map(hzRow).join('')}</div></details>`:''}</div></details>`}).join('')||'<div class="empty">Geen storingen of werken gemeld</div>'}
   ${T.length?`<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600;color:var(--mut)">België: werken op lange termijn (Infrabel, ${T.length})</summary><div class="lst" style="margin-top:6px">${T.slice(0,80).map(hzRow).join('')}</div><div class="acts"><button class="btn${LAY.tcr?' pri':''}" data-act="tcr">${LAY.tcr?'Verberg':'Toon'} op kaart</button></div></details>`:''}
-  <p class="note">Storingen en werken: België via de NMBS (iRail) en Infrabel, Finland via Fintraffic (Finse reizigersberichten staan in het Engels). Voor andere landen zie je meldingen bij de trein of bij het station, als de vervoerder ze publiceert. Het traject op de kaart is afgeleid uit het bericht; controleer altijd het originele bericht.</p><hr style="border:0;border-top:1px solid var(--line);margin:22px 0">`}
+  <p class="note">Storingen en werken: België via de NMBS (iRail) en Infrabel, Finland via Fintraffic (in het Engels)${HIN.keys&&HIN.keys.nl?', Nederland via de NS':''}${HIN.keys&&HIN.keys.fr?', Frankrijk via de SNCF (in het Frans)':''}${HIN.keys&&HIN.keys.ch?', Zwitserland via opentransportdata.swiss (in het Duits)':''}.${HIN.keys&&(!HIN.keys.nl||!HIN.keys.fr||!HIN.keys.ch)?' '+['nl','fr','ch'].filter(k=>!HIN.keys[k]).map(k=>({nl:'Nederland',fr:'Frankrijk',ch:'Zwitserland'})[k]).join(', ')+': nog geen API-sleutel ingesteld.':''} Voor andere landen zie je meldingen bij de trein of bij het station, als de vervoerder ze publiceert. Het traject op de kaart is afgeleid uit het bericht; controleer altijd het originele bericht.</p><hr style="border:0;border-top:1px solid var(--line);margin:22px 0">`}
 function hzHTML(){const it=[...HIN.items,...HIN.tcr].find(x=>x.id===view.hz);const top=`<div class="dtop"><button class="ib" data-act="back" aria-label="Terug">${ic.back}</button><span class="sp"></span>${it&&(it.lines||it.point)?`<button class="ib" data-act="hzc" aria-label="Toon op kaart">${ic.tgt}</button>`:''}</div>`;
   if(!it)return top+'<div class="empty">Dit bericht is niet meer actief.</div>';
-  return top+`<span class="tt" style="background:${hzCol(it.type)};color:#fff">${HZT[it.type]}</span> <span class="tt">${esc(cn(it.cc))} · ${it.src==='nmbs'?'NMBS':it.src==='fintraffic'?'Fintraffic':'Infrabel'}</span><h2 class="dn" style="font-size:28px">${esc(it.title)}</h2><div class="dsub">${it.start&&it.type!=='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – '))+' · ':''}${it.ts?'Gemeld '+esc(hfmt.format(new Date(it.ts))):''}${it.lang==='en'?' · origineel bericht in het Engels':''}${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')):''}</div>
+  return top+`<span class="tt" style="background:${hzCol(it.type)};color:#fff">${HZT[it.type]}</span> <span class="tt">${esc(cn(it.cc))} · ${SRCN[it.src]||'Infrabel'}</span><h2 class="dn" style="font-size:28px">${esc(it.title)}</h2><div class="dsub">${it.start&&it.type!=='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – '))+' · ':''}${it.ts?'Gemeld '+esc(hfmt.format(new Date(it.ts))):''}${LANGN[it.lang]?' · origineel bericht in het '+LANGN[it.lang]:''}${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')):''}</div>
   ${it.stations&&it.stations.length?`<div class="rt"><small style="color:var(--mut)">Getroffen ${it.stations.length>1?'traject':'station'}</small><b style="display:block;font:600 21px/1.2 'Barlow Condensed',sans-serif">${it.stations.map(esc).join(' – ')}</b>${it.line?`<small style="color:var(--mut)">Lijn ${esc(it.line)}</small>`:''}</div>`:it.line?`<div class="rt"><b>Lijn ${esc(it.line)}</b></div>`:''}
   ${it.desc?`<p style="white-space:pre-line;margin:14px 0">${esc(it.desc)}</p>`:''}
   ${it.type==='tcr'&&it.raw?`<dl class="g">${it.raw.map(([a,b])=>`<dt>${esc(a.replace(/_/g,' '))}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`:''}
-  <div class="acts">${it.link?`<a class="btn pri" href="${esc(it.link)}" target="_blank" rel="noopener">Bericht bij NMBS</a>`:''}${(it.links||[]).map(l=>`<a class="btn" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.text)}</a>`).join('')}</div>
+  <div class="acts">${it.link?`<a class="btn pri" href="${esc(it.link)}" target="_blank" rel="noopener">Bericht bij ${esc(SRCN[it.src]||"de bron")}</a>`:''}${(it.links||[]).map(l=>`<a class="btn" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.text)}</a>`).join('')}</div>
   ${!it.lines&&!it.point?'<p class="note">De plaats kon niet uit het bericht worden afgeleid, daarom staat dit bericht niet op de kaart.</p>':''}`}
 function ibHTML(){const d=IBS;if(!d)return hinHTML()+'<div class="empty">Infrabel-gegevens laden…</div>';const y=d.yday;
   const mo=d.months||[],mm=Math.max(1,...mo.map(x=>x.pct)),mn=Math.min(100,...mo.map(x=>x.pct));

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { STATIONS } from './stations.js';
 import { IB, startInfrabel, setUA, ibKey } from './infrabel.js';
 import { setupHinder, startHinder, hinder } from './hinder.js';
+import { setupStoringen, refreshStoringen, storingen, OS, keys, NSNET, loadNSNet } from './storingen.js';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PUB = existsSync(join(DIR, 'public', 'index.html')) ? join(DIR, 'public') : DIR;
@@ -20,6 +21,7 @@ const CONTACT = process.env.CONTACT || 'https://github.com/anthonykerkhofs';
 const UA = `Treinzicht/1.0 (${CONTACT})`;
 const TR = 'https://api.transitous.org';
 setUA(UA);
+setupStoringen(UA);
 setupHinder(UA, () => stationList(), code => { const s = FIST.get(code); return s ? { name: s.name, lat: s.lat, lon: s.lon } : null; });
 const DT = 'https://rata.digitraffic.fi';
 const now = () => Date.now();
@@ -338,9 +340,9 @@ http.createServer(async (req, res) => {
       try { return send(req, res, { board: await board(s), yd, cls: s.cls || null, nameFr: s.nameFr || null }); }
       catch (e) { return send(req, res, { board: [], yd, error: e.message }); }
     }
-    if (p === '/api/hinder') { const h = await hinder(); return send(req, res, { items: [...h.items, ...h.fi], tcr: h.tcr, err: [h.err, h.fiErr].filter(Boolean).join(' · ') || null, tcrErr: h.tcrErr, t: h.t }); }
+    if (p === '/api/hinder') { const h = await hinder(); refreshStoringen(); const oe = Object.entries(OS.err).map(([k, v]) => ({ nl: 'NS', nlgeo: 'NS-kaart', fr: 'SNCF', ch: 'Zwitserland' }[k] + ': ' + v)); return send(req, res, { items: [...h.items, ...h.fi, ...storingen()], tcr: h.tcr, keys: keys(), err: [h.err, h.fiErr, ...oe].filter(Boolean).join(' · ') || null, tcrErr: h.tcrErr, t: h.t }); }
     if (p === '/api/infrabel') return send(req, res, { date: IB.date, yday: IB.yday && { ...IB.yday, worstT: IB.yday.worstT.map(t => ({ ...t, from: nl(t.from), to: nl(t.to) })), worstS: IB.yday.worstS.map(x => ({ ...x, name: nl(x.name) })) }, months: IB.months, incidents: IB.incidents, stations: IB.points.length, lines: IB.lines ? IB.lines.length : 0, crossings: IB.crossings ? IB.crossings.length : 0, err: IB.err, loadedAt: IB.loadedAt });
-    if (p === '/api/infrabel/lines') return send(req, res, IB.lines || [], undefined, 'public, max-age=3600');
+    if (p === '/api/infrabel/lines') { loadNSNet(); return send(req, res, [...(IB.lines || []), ...(NSNET.lines || [])], undefined, 'public, max-age=3600'); }
     if (p === '/api/infrabel/crossings') return send(req, res, IB.crossings || [], undefined, 'public, max-age=3600');
     if (p.startsWith('/api/infrabel/train/')) { const t = IB.trains.get(p.slice(20)); return send(req, res, t ? { date: IB.date, ...t, from: nl(t.from), to: nl(t.to), stops: nlStops(t.stops) } : { error: 'onbekend' }); }
     if (p === '/api/search') {
@@ -359,4 +361,4 @@ http.createServer(async (req, res) => {
 }).listen(PORT, () => console.log(`Treinzicht draait op poort ${PORT}`));
 
 if (process.env.MOCK) import(process.env.MOCK).then(m => { m.start({ FI, FIMETA, FIST, SEG, decode, withLen, STATIONS }); startInfrabel(); startHinder(); });
-else { fiLoop(); trLoop(); startInfrabel(); startHinder(); }
+else { fiLoop(); trLoop(); startInfrabel(); startHinder(); setTimeout(() => { refreshStoringen(); loadNSNet(); }, 20000); }
