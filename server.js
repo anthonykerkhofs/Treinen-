@@ -14,13 +14,13 @@ import { setupHinder, startHinder, hinder } from './hinder.js';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PUB = existsSync(join(DIR, 'public', 'index.html')) ? join(DIR, 'public') : DIR;
-const FILES = new Set(['index.html', 'land-110m.json', 'land-50m.json']);
+const FILES = new Set(['index.html', 'land-110m.json', 'land-50m.json', 'countries-50m.json']);
 const PORT = +process.env.PORT || 3000;
 const CONTACT = process.env.CONTACT || 'https://github.com/anthonykerkhofs';
 const UA = `Treinzicht/1.0 (${CONTACT})`;
 const TR = 'https://api.transitous.org';
 setUA(UA);
-setupHinder(UA, () => stationList());
+setupHinder(UA, () => stationList(), code => { const s = FIST.get(code); return s ? { name: s.name, lat: s.lat, lon: s.lon } : null; });
 const DT = 'https://rata.digitraffic.fi';
 const now = () => Date.now();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -123,21 +123,29 @@ async function fiLoop() {
   }
 }
 
-/* ---------- België, Nederland, Duitsland: Transitous ---------- */
-const AREA = (process.env.AREA || '47.2,2.4,55.2,15.2').split(',').map(Number); // zuid,west,noord,oost
-const COLS = 3, ROWS = 2, ZOOM = +process.env.TRANSITOUS_ZOOM || 8, EVERY = (+process.env.TRANSITOUS_EVERY || 90) * 1000;
-const TILES = [];
-for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-  const s = AREA[0] + (AREA[2] - AREA[0]) * r / ROWS, n = AREA[0] + (AREA[2] - AREA[0]) * (r + 1) / ROWS;
-  const w = AREA[1] + (AREA[3] - AREA[1]) * c / COLS, e = AREA[1] + (AREA[3] - AREA[1]) * (c + 1) / COLS;
-  TILES.push([s, w, n, e]);
+/* ---------- Rest van Europa: Transitous ---------- */
+// De server haalt alleen de gebieden op die iemand op de kaart bekijkt (in vakken), om de bron te sparen.
+const EVERY = (+process.env.TRANSITOUS_EVERY || 90) * 1000, MAXT = +process.env.TRANSITOUS_MAX_TILES || 10;
+const FINE = { dlat: 2.5, dlon: 3.5, zoom: +process.env.TRANSITOUS_ZOOM || 8, tag: 'f' }, COARSE = { dlat: 7.5, dlon: 10.5, zoom: 6, tag: 'c' };
+const VIEWS = [], TF = new Map();
+function noteView(b) { if (b.some(isNaN)) return; VIEWS.push({ b, t: now() }); while (VIEWS.length > 40) VIEWS.shift(); }
+function tilesFor(b) {
+  const L = (b[2] - b[0]) > 14 ? COARSE : FINE, out = [], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  const r0 = Math.floor((Math.max(b[1], 34) - 34) / L.dlat), r1 = Math.floor((Math.min(b[3], 71.9) - 34) / L.dlat);
+  const c0 = Math.floor((Math.max(b[0], -12) + 12) / L.dlon), c1 = Math.floor((Math.min(b[2], 41.9) + 12) / L.dlon);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const box = [34 + r * L.dlat, -12 + c * L.dlon, 34 + (r + 1) * L.dlat, -12 + (c + 1) * L.dlon];
+    out.push({ key: L.tag + r + ',' + c, box, zoom: L.zoom, d: Math.hypot((box[1] + box[3]) / 2 - cx, (box[0] + box[2]) / 2 - cy) });
+  }
+  return out.sort((a, b) => a.d - b.d);
 }
 const SEG = new Map(); // tripId -> {name, cat, cc, segs:[...]}
-const ccOf = (id, p) => { const m = /^([a-z]{2})[-_]/i.exec(id || ''); if (m && ['be', 'nl', 'de', 'lu', 'fr', 'at', 'ch', 'dk', 'pl', 'cz'].includes(m[1].toLowerCase())) return m[1].toUpperCase(); return ''; };
+const ccOf = id => { const m = /^([a-z]{2})[-_]/i.exec(id || ''); return m ? m[1].toUpperCase() : ''; };
+const inFinland = p => p[1] > 59.7 && p[0] > 19.4 && p[0] < 31.7; // Finland komt van Digitraffic (GPS)
 const VERS = ['v6', 'v5', 'v4'];
 async function trFetchTile(tile, t0) {
-  const [s, w, n, e] = tile;
-  const qs = `min=${s},${w}&max=${n},${e}&startTime=${new Date(t0 - 60000).toISOString()}&endTime=${new Date(t0 + EVERY + 60000).toISOString()}&zoom=${ZOOM}&precision=5`;
+  const [s, w, n, e] = tile.box;
+  const qs = `min=${s},${w}&max=${n},${e}&startTime=${new Date(t0 - 60000).toISOString()}&endTime=${new Date(t0 + EVERY + 60000).toISOString()}&zoom=${tile.zoom}&precision=5&language=nl`;
   for (const v of ST.tr.ver ? [ST.tr.ver] : VERS) {
     const r = await get(`${TR}/api/${v}/map/trips?${qs}`);
     if (r.status === 404 && !ST.tr.ver) continue;
@@ -148,13 +156,19 @@ async function trFetchTile(tile, t0) {
   throw Error('geen geschikte API-versie');
 }
 async function trUpdate() {
-  const t0 = now();
+  const t0 = now(), seen = new Set(), todo = [];
+  for (const v of [...VIEWS].reverse()) {
+    if (t0 - v.t > 3 * 60 * 1000) break;
+    for (const t of tilesFor(v.b)) { if (seen.has(t.key)) continue; seen.add(t.key); if (t0 - (TF.get(t.key) || 0) >= EVERY) todo.push(t); }
+  }
   let got = 0;
-  for (const tile of TILES) {
+  for (const tile of todo.slice(0, MAXT)) {
     try {
       const list = await trFetchTile(tile, t0);
+      TF.set(tile.key, now());
       for (const g of list) {
         const cat = MODE[g.mode]; if (!cat || !g.polyline) continue;
+        if (inFinland([g.from.lon, g.from.lat])) continue;
         const ti = (g.trips && g.trips[0]) || {}, id = ti.tripId; if (!id) continue;
         let t = SEG.get(id);
         if (!t) { t = { id, src: 'tr', name: ti.displayName || ti.routeShortName || '', cat, cc: ccOf(id), segs: [] }; SEG.set(id, t); }
@@ -165,17 +179,14 @@ async function trUpdate() {
         got++;
       }
       ST.tr.err = null;
-    } catch (e) { ST.tr.err = 'Transitous: ' + e.message; }
-    await sleep(1500);
+    } catch (e) { ST.tr.err = 'Transitous: ' + e.message; TF.set(tile.key, now() - EVERY / 2); }
+    await sleep(1200);
   }
   for (const [id, t] of SEG) { t.segs = t.segs.filter(x => x.arr > t0 - 5 * 60 * 1000); if (!t.segs.length) SEG.delete(id); }
   if (got) { ST.tr.ok++; ST.tr.last = now(); }
 }
 async function trLoop() {
-  for (;;) {
-    if (active()) { await trUpdate(); const until = now() + EVERY; while (now() < until && active()) await sleep(2000); }
-    else await sleep(2000);
-  }
+  for (;;) { if (active()) await trUpdate(); await sleep(8000); }
 }
 // Positie van een Transitous-trein op tijdstip t (null = rijdt nu niet)
 function trPos(t, at) {
@@ -200,7 +211,7 @@ function allTrains() {
     const a = trPos(t, t0); if (!a) continue;
     const b = trPos(t, t0 + 15000), p2 = b ? b.p : a.p, d = km(a.p, p2);
     const delay = a.g.rt ? Math.round((a.g.dep - a.g.sdep) / 60000) : null;
-    out.push({ id: t.id, lo: a.p[0], la: a.p[1], v: Math.round(d / 15 * 3600), b: d > 0.005 ? brg(a.p, p2) : null, name: t.name, cat: t.cat, cc: t.cc, delay, age: 0, est: 1, to: a.g.to, rt: a.g.rt ? 1 : 0 });
+    out.push({ id: t.id, lo: a.p[0], la: a.p[1], v: Math.round(d / 15 * 3600), b: d > 0.005 ? brg(a.p, p2) : null, name: t.name, cat: t.cat, cc: t.cc, delay, age: 0, est: 1, to: nl(a.g.to), rt: a.g.rt ? 1 : 0 });
   }
   return out;
 }
@@ -225,20 +236,29 @@ setInterval(() => {
 }, 20000);
 const ydOf = s => { if (s.cc !== 'BE') return null; const y = IB.stations.get(s.key || ibKey(s.name)); return y ? { n: y.n, pct: Math.round(y.ok / y.n * 1000) / 10, avg: Math.round(y.sum / y.n / 6) / 10, max: Math.round(y.max / 60) } : null; };
 // Gisteren voor een Belgische trein (zelfde treinnummer in de Infrabel-gegevens van gisteren)
+// Nederlandse stationsnamen voor België (Infrabel kent de Franse en Nederlandse naam van elk station)
+let NLM = new Map(), NLK = -1;
+function nl(name) {
+  if (!name) return name;
+  if (NLK !== IB.loadedAt) { NLM = new Map(); for (const p of IB.points) { if (p.nameFr) NLM.set(ibKey(p.nameFr), p.name); NLM.set(p.key, p.name); NLM.set(ibKey(p.name), p.name); } NLK = IB.loadedAt; }
+  return NLM.get(ibKey(name)) || name;
+}
+const nlStops = st => st.map(x => [nl(x[0]), ...x.slice(1)]);
+const alertsOf = arr => { const out = [], seen = new Set(); for (const a of arr || []) { if (!a || !a.headerText) continue; const k = a.headerText + '|' + (a.descriptionText || ''); if (seen.has(k)) continue; seen.add(k); out.push({ h: a.headerText, d: a.descriptionText || '', url: a.url || null, effect: a.effect || null }); } return out.slice(0, 8); };
 function ydTrain(name, stops) {
   const m = /(\d{2,5})\s*$/.exec(name || ''); if (!m) return null;
   const t = IB.trains.get(m[1]); if (!t) return null;
   if (stops && stops.length) { const keys = new Set(t.stops.map(s => ibKey(s[0]))); if (!stops.some(s => keys.has(ibKey(s.name)))) return null; }
-  return { date: IB.date, nr: t.nr, rel: t.rel, dir: t.dir, final: t.final, stops: t.stops };
+  return { date: IB.date, nr: t.nr, rel: t.rel, dir: t.dir, final: t.final, stops: nlStops(t.stops) };
 }
 const BOARD = new Map();
 async function board(s) {
   const c = BOARD.get(s.id);
   if (c && now() - c.t < 60000) return c.d;
-  const r = await get(`${TR}/api/${ST.tr.ver || 'v6'}/stoptimes?center=${s.lat},${s.lon}&radius=500&n=16&mode=${RAILMODES.join(',')}`);
+  const r = await get(`${TR}/api/${ST.tr.ver || 'v6'}/stoptimes?center=${s.lat},${s.lon}&radius=500&n=16&mode=${RAILMODES.join(',')}&language=nl&withAlerts=true`);
   if (!r.ok) throw Error('HTTP ' + r.status);
   const j = await r.json();
-  const d = (j.stopTimes || []).map(x => ({ name: x.displayName || x.routeShortName || x.tripShortName || '', to: (x.tripTo && x.tripTo.name) || x.headsign || '', dep: x.place.departure || x.place.arrival, sdep: x.place.scheduledDeparture || x.place.scheduledArrival, track: x.place.track || '', rt: x.realTime, cancelled: x.cancelled || x.tripCancelled, cat: MODE[x.mode] || 'oth', tripId: x.tripId, agency: x.agencyName || '' }));
+  const d = (j.stopTimes || []).map(x => ({ alerts: alertsOf([...(x.place.alerts || []), ...(x.alerts || [])]), name: x.displayName || x.routeShortName || x.tripShortName || '', to: nl((x.tripTo && x.tripTo.name) || x.headsign || ''), dep: x.place.departure || x.place.arrival, sdep: x.place.scheduledDeparture || x.place.scheduledArrival, track: x.place.track || '', rt: x.realTime, cancelled: x.cancelled || x.tripCancelled, cat: MODE[x.mode] || 'oth', tripId: x.tripId, agency: x.agencyName || '' }));
   BOARD.set(s.id, { d, t: now() });
   return d;
 }
@@ -263,7 +283,7 @@ async function detail(id) {
   const t = SEG.get(id);
   let it = TRIP.get(id);
   if (!it || now() - it.t > 60000) {
-    const r = await get(`${TR}/api/${ST.tr.ver || 'v6'}/trip?tripId=${encodeURIComponent(id)}`);
+    const r = await get(`${TR}/api/${ST.tr.ver || 'v6'}/trip?tripId=${encodeURIComponent(id)}&language=nl`);
     if (!r.ok) throw Error('HTTP ' + r.status);
     it = { j: await r.json(), t: now() }; TRIP.set(id, it);
   }
@@ -271,7 +291,7 @@ async function detail(id) {
   const L = legs[0] || {};
   const stops = [];
   for (const l of legs) {
-    const add = (p, first, last) => stops.push({ name: p.name, lat: p.lat, lon: p.lon, arr: first ? null : p.arrival, sarr: first ? null : p.scheduledArrival, dep: last ? null : p.departure, sdep: last ? null : p.scheduledDeparture, track: p.track || '', cancelled: !!p.cancelled });
+    const add = (p, first, last) => stops.push({ alerts: p.alerts && p.alerts.length ? alertsOf(p.alerts) : undefined, name: nl(p.name), lat: p.lat, lon: p.lon, arr: first ? null : p.arrival, sarr: first ? null : p.scheduledArrival, dep: last ? null : p.departure, sdep: last ? null : p.scheduledDeparture, track: p.track || '', cancelled: !!p.cancelled });
     if (!stops.length) add(l.from, true, false);
     for (const p of l.intermediateStops || []) add(p, false, false);
     add(l.to, false, true);
@@ -282,7 +302,8 @@ async function detail(id) {
   const a = t ? trPos(t, t0) : null;
   const cur = a && a.g;
   const yd = ydTrain(L.displayName || L.routeShortName || (t && t.name) || '', stops);
-  return { yd, id, src: 'tr', gps: false, name: L.displayName || L.routeShortName || (t && t.name) || '', longName: L.routeLongName || '', headsign: L.headsign || '', agency: L.agencyName || '', cat: MODE[L.mode] || (t && t.cat) || 'oth', cc: t ? t.cc : '', lo: a ? a.p[0] : null, la: a ? a.p[1] : null, delay: cur && cur.rt ? Math.round((cur.dep - cur.sdep) / 60000) : null, rt: !!(cur && cur.rt), cancelled: !!L.cancelled, between: cur ? [cur.from, cur.to] : null, stops, route: geo.length > 600 ? geo.filter((_, i) => i % Math.ceil(geo.length / 600) === 0) : geo };
+  const alerts = alertsOf(legs.flatMap(l => [...(l.alerts || []), ...((l.intermediateStops || []).flatMap(p => p.alerts || [])), ...(l.from.alerts || []), ...(l.to.alerts || [])]));
+  return { alerts, yd, id, src: 'tr', gps: false, name: L.displayName || L.routeShortName || (t && t.name) || '', longName: L.routeLongName || '', headsign: nl(L.headsign || ''), agency: L.agencyName || '', cat: MODE[L.mode] || (t && t.cat) || 'oth', cc: t ? t.cc : '', lo: a ? a.p[0] : null, la: a ? a.p[1] : null, delay: cur && cur.rt ? Math.round((cur.dep - cur.sdep) / 60000) : null, rt: !!(cur && cur.rt), cancelled: !!L.cancelled, between: cur ? [nl(cur.from), nl(cur.to)] : null, stops, route: geo.length > 600 ? geo.filter((_, i) => i % Math.ceil(geo.length / 600) === 0) : geo };
 }
 
 /* ---------- HTTP ---------- */
@@ -301,6 +322,7 @@ http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) ST.lastView = now();
     if (p === '/api/trains') {
       const bb = (u.searchParams.get('bbox') || '-180,-90,180,90').split(',').map(Number);
+      if (u.searchParams.get('bbox')) noteView(bb);
       const L = allTrains().filter(t => t.lo >= bb[0] && t.la >= bb[1] && t.lo <= bb[2] && t.la <= bb[3]);
       return send(req, res, { v: L.map(t => [t.id, +t.lo.toFixed(5), +t.la.toFixed(5), Math.round(t.v || 0), t.b == null ? null : Math.round(t.b), t.name, t.cat, t.cc, t.delay, t.age, t.est, t.to]) });
     }
@@ -316,11 +338,11 @@ http.createServer(async (req, res) => {
       try { return send(req, res, { board: await board(s), yd, cls: s.cls || null, nameFr: s.nameFr || null }); }
       catch (e) { return send(req, res, { board: [], yd, error: e.message }); }
     }
-    if (p === '/api/hinder') { const h = await hinder(); return send(req, res, { items: h.items, tcr: h.tcr, err: h.err, tcrErr: h.tcrErr, t: h.t }); }
-    if (p === '/api/infrabel') return send(req, res, { date: IB.date, yday: IB.yday, months: IB.months, incidents: IB.incidents, stations: IB.points.length, lines: IB.lines ? IB.lines.length : 0, crossings: IB.crossings ? IB.crossings.length : 0, err: IB.err, loadedAt: IB.loadedAt });
+    if (p === '/api/hinder') { const h = await hinder(); return send(req, res, { items: [...h.items, ...h.fi], tcr: h.tcr, err: [h.err, h.fiErr].filter(Boolean).join(' · ') || null, tcrErr: h.tcrErr, t: h.t }); }
+    if (p === '/api/infrabel') return send(req, res, { date: IB.date, yday: IB.yday && { ...IB.yday, worstT: IB.yday.worstT.map(t => ({ ...t, from: nl(t.from), to: nl(t.to) })), worstS: IB.yday.worstS.map(x => ({ ...x, name: nl(x.name) })) }, months: IB.months, incidents: IB.incidents, stations: IB.points.length, lines: IB.lines ? IB.lines.length : 0, crossings: IB.crossings ? IB.crossings.length : 0, err: IB.err, loadedAt: IB.loadedAt });
     if (p === '/api/infrabel/lines') return send(req, res, IB.lines || [], undefined, 'public, max-age=3600');
     if (p === '/api/infrabel/crossings') return send(req, res, IB.crossings || [], undefined, 'public, max-age=3600');
-    if (p.startsWith('/api/infrabel/train/')) { const t = IB.trains.get(p.slice(20)); return send(req, res, t ? { date: IB.date, ...t } : { error: 'onbekend' }); }
+    if (p.startsWith('/api/infrabel/train/')) { const t = IB.trains.get(p.slice(20)); return send(req, res, t ? { date: IB.date, ...t, from: nl(t.from), to: nl(t.to), stops: nlStops(t.stops) } : { error: 'onbekend' }); }
     if (p === '/api/search') {
       const q = (u.searchParams.get('q') || '').trim().toLowerCase().replace(/\s+/g, ' '), out = [];
       if (q.length >= 2) for (const t of allTrains()) { if ((t.name + ' ' + t.to).toLowerCase().includes(q)) { out.push([t.id, t.name, t.cat, t.cc, t.to]); if (out.length >= 14) break; } }

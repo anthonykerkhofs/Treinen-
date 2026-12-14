@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Treinzicht — live treinen</title>
-<meta name="claude:search" content="Live kaart van treinen in België, Nederland, Duitsland en Finland. Finse treinen met echte GPS, andere landen met posities berekend uit dienstregeling en realtime vertraging. Klik op een trein voor de volledige dienstregeling en vertraging, of op een station voor vertrektijden. Een treinradar in de stijl van een verkeersleidingspost.">
+<meta name="claude:search" content="Live kaart van treinen in Europa met duidelijke landsgrenzen. Finse treinen met echte GPS, andere landen met posities berekend uit dienstregeling en realtime vertraging. Klik op een trein voor de dienstregeling, vertraging en meldingen, op een station voor vertrektijden, en bekijk storingen en geplande werken op de kaart. Een treinradar in de stijl van een verkeersleidingspost.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@ header{position:relative;z-index:6;display:flex;align-items:center;gap:14px;heig
 <header>
   <div class="brand">
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="var(--acc)"/><rect x="10" y="7.5" width="14" height="15" rx="3.5" fill="#fff"/><rect x="12.5" y="10" width="9" height="5" rx="1" fill="var(--acc)"/><circle cx="13.5" cy="19" r="1.3" fill="var(--acc)"/><circle cx="20.5" cy="19" r="1.3" fill="var(--acc)"/><path d="M12 24l-2 3.5M22 24l2 3.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-    <div><h1>Treinzicht</h1><small>Live treinen in België, Nederland, Duitsland en Finland</small></div>
+    <div><h1>Treinzicht</h1><small>Live treinen in Europa</small></div>
   </div>
   <div class="srch">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -210,7 +210,7 @@ dl.g dd{text-align:end;font-weight:500;overflow-wrap:anywhere}
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="ov" aria-selected="true">Overzicht</button>
       <button role="tab" data-tab="ports" aria-selected="false">Stations</button>
-      <button role="tab" data-tab="ib" aria-selected="false">België<b id="hc" style="display:none;background:var(--acc);color:#fff"></b></button>
+      <button role="tab" data-tab="ib" aria-selected="false">Hinder<b id="hc" style="display:none;background:var(--acc);color:#fff"></b></button>
       <button role="tab" data-tab="fol" aria-selected="false">Gevolgd<b id="fc">0</b></button>
     </div>
     <div id="pc"></div>
@@ -235,7 +235,7 @@ const dl=(a,b)=>a&&b?Math.round((Date.parse(a)-Date.parse(b))/60000):0;
 const api=p=>fetch(p,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
 const dtxt=d=>d==null?'':d>=1?`+${d} min`:d<=-1?`${d} min`:'op tijd';
 
-let selH=null;const HZT={disturbance:'Storing (NMBS)',planned:'Geplande werken (NMBS)',tcr:'Werken lange termijn (Infrabel)'};
+let selH=null;const HZT={disturbance:'Storing',planned:'Geplande werken',tcr:'Werken lange termijn (Infrabel)'};
 let V=new Map(),STS=[],PI={},STAT=null,conn='wait',lastOk=0,DET=null,PDET=null;
 function badge(){const b=$('#badge');const st=conn==='down'?['Geen verbinding','var(--mut)']:conn==='wait'?['Verbinden…','var(--mut)']:STAT&&STAT.uptime<120?['Live · laden','var(--acc)']:['Live','var(--acc)'];b.innerHTML=`<i style="background:${st[1]}"></i>${st[0]}<span>&nbsp;· spoor</span>`}
 
@@ -258,6 +258,10 @@ function goBox(b,d){const a=proj([b[0],b[3]]),c=proj([b[2],b[1]]),i=inset();goTo
 const START=[2.3,47.5,15.2,55.2];
 let first=true;
 new ResizeObserver(()=>{const r=cv.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;zoom.scaleExtent([Math.min(W/1000,H/(ext[1]-ext[0]))*.9,1500]).extent([[0,0],[W,H]]);if(first&&W){first=false;goBox(START,0);later(50)}}).observe(cv);
+const ISO={'008':'AL','020':'AD','040':'AT','112':'BY','056':'BE','070':'BA','100':'BG','191':'HR','196':'CY','203':'CZ','208':'DK','233':'EE','246':'FI','250':'FR','276':'DE','300':'GR','348':'HU','352':'IS','372':'IE','380':'IT','428':'LV','438':'LI','440':'LT','442':'LU','470':'MT','498':'MD','492':'MC','499':'ME','528':'NL','807':'MK','578':'NO','616':'PL','620':'PT','642':'RO','643':'RU','674':'SM','688':'RS','703':'SK','705':'SI','724':'ES','752':'SE','756':'CH','792':'TR','804':'UA','826':'GB','336':'VA'};
+let BORD=null,CTRY=[];const CCC=new Map();
+fetch('countries-50m.json').then(r=>r.json()).then(t=>{BORD=new Path2D(gp(topojson.mesh(t,t.objects.countries,(a,b)=>a!==b)));CTRY=topojson.feature(t,t.objects.countries).features.filter(f=>ISO[f.id]||f.properties.name==='Kosovo').map(f=>({cc:ISO[f.id]||'XK',f,b:d3.geoBounds(f)}));CCC.clear()}).catch(()=>{});
+function ccAt(id,lo,la){if(CCC.has(id))return CCC.get(id);if(!CTRY.length)return'';let r='';for(const c of CTRY){const b=c.b;if(lo<b[0][0]||lo>b[1][0]||la<b[0][1]||la>b[1][1])continue;if(d3.geoContains(c.f,[lo,la])){r=c.cc;break}}CCC.set(id,r);return r}
 Promise.all(['land-110m.json','land-50m.json'].map((u,i)=>fetch(u).then(r=>r.json()).then(t=>{const p=new Path2D(gp(topojson.feature(t,t.objects.land)));if(i)land5=p;else{land1=p;const l=$('#load');if(l)l.remove()}}))).catch(()=>{const l=$('#load');if(l)l.textContent='Kaart kon niet laden'});
 
 /* gegist bestek: schuif de trein verder langs zijn richting tot de volgende update (max. 20 s) */
@@ -269,6 +273,7 @@ function draw(){
   ctx.save();ctx.translate(t.x,t.y);ctx.scale(t.k,t.k);
   if(LAY.grat){ctx.strokeStyle=C.grat;ctx.lineWidth=1/t.k;ctx.stroke(grat)}
   const lp=z>2.5&&land5?land5:land1;if(lp){ctx.fillStyle=C.land;ctx.fill(lp);ctx.strokeStyle=C.coast;ctx.lineWidth=.9/t.k;ctx.stroke(lp)}
+  if(BORD){ctx.strokeStyle=C.ink;ctx.globalAlpha=.55;ctx.lineWidth=(z<10?1.1:1.8)/t.k;ctx.setLineDash([]);ctx.stroke(BORD);ctx.globalAlpha=1}
   if(LAY.lines&&IBL){ctx.strokeStyle=C.mut;ctx.globalAlpha=z<15?.45:.7;ctx.lineWidth=(z<15?.8:z<60?1.3:2)/t.k;ctx.stroke(IBL);ctx.globalAlpha=1}
   {const lw=Math.max(3,Math.min(7,z*.12));for(const it of [...(LAY.tcr?HIN.tcr:[]),...(LAY.hin?HIN.items:[])]){const h=HP.get(it.id);if(!h)continue;const on=selH===it.id,col=it.type==='disturbance'?C.acc:it.type==='planned'?C.cargo:C.mut;ctx.lineCap='round';ctx.strokeStyle=col;ctx.globalAlpha=on?.35:.18;ctx.lineWidth=(lw*3)/t.k;ctx.setLineDash([]);ctx.stroke(h.P);ctx.globalAlpha=1;ctx.lineWidth=(on?lw+2:lw)/t.k;if(it.type!=='disturbance')ctx.setLineDash([10/t.k,7/t.k]);ctx.stroke(h.P);ctx.setLineDash([]);ctx.lineCap='butt'}}
   if(DET&&DET.id===sel&&!DET.gone){
@@ -322,7 +327,8 @@ let tmr=null,busy=false;
 function later(ms){clearTimeout(tmr);tmr=setTimeout(poll,ms)}
 async function poll(){if(!W)return;clearTimeout(tmr);tmr=setTimeout(poll,8000);if(busy)return;busy=true;
   try{const j=await api(`/api/trains?bbox=${viewBox().join(',')}`);const T=Date.now(),M=new Map();
-    for(const a of j.v)M.set(a[0],{id:a[0],lo:a[1],la:a[2],v:a[3],b:a[4],name:a[5],k:a[6],cc:a[7],delay:a[8],t0:T-a[9]*1000,est:a[10],to:a[11]});
+    for(const a of j.v)M.set(a[0],{id:a[0],lo:a[1],la:a[2],v:a[3],b:a[4],name:a[5],k:a[6],cc:a[10]?(ccAt(a[0],a[1],a[2])||a[7]):a[7],delay:a[8],t0:T-a[9]*1000,est:a[10],to:a[11]});
+    if(CCC.size>20000)CCC.clear();countries();
     V=M;conn='live';lastOk=T}catch(e){conn='down'}busy=false;badge()}
 async function pollStatus(){try{STAT=await api('/api/status')}catch(e){STAT=null;conn='down'}badge()}
 async function pollPorts(){try{const a=await api('/api/stations');const old=PI;STS=a.map(r=>({id:r[0],name:r[1],cc:r[2],lat:r[3],lon:r[4],size:r[5],n:r[6],yd:r[7],sx:null,sy:null})).sort((a,b)=>b.size-a.size);PI=Object.fromEntries(STS.map(p=>[p.id,p]))}catch(e){}}
@@ -348,9 +354,11 @@ function renderChips(){const n=nFilt();$('#chips').innerHTML=`<button class="chi
 renderChips();
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='fbtn'){$('#lpop').classList.remove('on');$('#fpop').classList.toggle('on');return}togType(b.dataset.chip)});
 function togType(k){if(F.types.size===CK.length)F.types=new Set([k]);else if(F.types.has(k)){F.types.delete(k);if(!F.types.size)F.types=new Set(CK)}else F.types.add(k);renderChips();renderPanel()}
-$('#fFlag').innerHTML=Object.entries(REG).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+let ccKey='';
+function countries(){const c={};for(const v of V.values())if(v.cc)c[v.cc]=(c[v.cc]||0)+1;const l=Object.keys(c).sort((a,b)=>cn(a).localeCompare(cn(b),'nl'));if(F.reg!=='all'&&!l.includes(F.reg))l.unshift(F.reg);const k=l.join();if(k===ccKey)return;ccKey=k;$('#fFlag').innerHTML='<option value="all">Alle landen</option>'+l.map(x=>`<option value="${x}">${esc(cn(x))}${c[x]?' ('+c[x]+')':''}</option>`).join('');$('#fFlag').value=F.reg}
+$('#fFlag').innerHTML='<option value="all">Alle landen</option>';
 $('#fStat').onchange=e=>{F.stat=e.target.value;renderChips()};
-$('#fFlag').onchange=e=>{F.reg=e.target.value;renderChips();goBox(F.reg!=='all'?REG[F.reg][1]:START,800)};
+$('#fFlag').onchange=e=>{F.reg=e.target.value;renderChips();const cb=CTRY.find(c=>c.cc===F.reg);if(REG[F.reg])goBox(REG[F.reg][1],800);else if(cb)goBox([cb.b[0][0],cb.b[0][1],cb.b[1][0],cb.b[1][1]],800);else if(F.reg==='all')goBox(START,800)};
 $('#fSp').oninput=e=>{F.min=+e.target.value;$('#fSpV').textContent=F.min;renderChips()};
 $('#fReset').onclick=()=>{F.types=new Set(CK);F.stat='all';F.reg='all';F.min=0;$('#fStat').value='all';$('#fFlag').value='all';$('#fSp').value=0;$('#fSpV').textContent=0;renderChips()};
 $('#fClose').onclick=closePops;
@@ -385,17 +393,17 @@ document.addEventListener('click',e=>{if(!e.target.closest('.srch'))res.classLis
 const pc=$('#pc');let view={tab:'ov'};
 const ic={back:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4l-6 6 6 6"/></svg>',star:f=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="${f?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`,tgt:'<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4"/></svg>'};
 const bar=(lab,col,n,max,attr,off)=>`<button class="bar${off?' off':''}" ${attr}><span class="l">${col?`<i style="background:${col}"></i>`:''}${lab}</span><span class="n">${fmt(n)}</span><span class="k"><span style="width:${max?n/max*100:0}%;${col?'background:'+col:''}"></span></span></button>`;
-const SRC='België extra: Infrabel Open Data (stations, spoornet, stiptheid van gisteren). Finland: Fintraffic / digitraffic.fi (CC BY 4.0), echte GPS. België, Nederland en Duitsland: <a href="https://transitous.org/sources/" style="color:inherit">Transitous en zijn bronnen</a>, positie berekend uit dienstregeling en realtime vertraging.';
+const SRC='Finland: Fintraffic / digitraffic.fi (CC BY 4.0), echte GPS. Overige landen: <a href="https://transitous.org/sources/" style="color:inherit">Transitous en zijn bronnen</a>, positie berekend uit dienstregeling en realtime vertraging. Gebieden worden opgehaald zodra je ernaar kijkt. België extra: Infrabel Open Data en NMBS-berichten.';
 function ovHTML(){
   let mov=0,stop=0,late=0,tot=0,dS=0,dN=0;const ty={},cc={};
   for(const v of V.values()){if(!v.vis)continue;tot++;v.v>=3?mov++:stop++;if(v.delay!=null){dS+=Math.max(0,v.delay);dN++;if(v.delay>=5)late++}ty[v.k]=(ty[v.k]||0)+1;if(v.cc)cc[v.cc]=(cc[v.cc]||0)+1}
   const tmx=Math.max(1,...CK.map(k=>ty[k]||0)),cl=Object.entries(cc).sort((a,b)=>b[1]-a[1]);
-  const nD=HIN.items.filter(x=>x.type==='disturbance').length;
-  return`${nD?`<button class="btn" data-act="gohin" style="width:100%;justify-content:flex-start;margin-bottom:14px;border-color:var(--acc)"><svg width="18" height="18" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="var(--acc)"/><path d="M10 8v4M10 14.5v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>${nD} storing${nD===1?'':'en'} op het Belgische spoor</button>`:''}<div class="kp"><div><b>${fmt(inView)}</b><span>in beeld</span></div><div><b>${fmt(mov)}</b><span>rijdend</span></div><div><b>${fmt(late)}</b><span>5 min of meer vertraging</span></div><div><b>${dN?(dS/dN).toFixed(1):'—'}</b><span>gem. vertraging (min)</span></div></div>
-  <h2>${STAT?fmt(STAT.fi.trains+STAT.tr.trains)+' treinen':'Verbinden met server…'}</h2><div class="dsub">${STAT?`${fmt(STAT.fi.trains)} met GPS (Finland) · ${fmt(STAT.tr.trains)} geschat (België, Nederland, Duitsland)`:''}${STAT&&STAT.tr.error?`<br><b style="color:var(--acc)">${esc(STAT.tr.error)}</b>`:''}${STAT&&STAT.fi.error?`<br><b style="color:var(--acc)">${esc(STAT.fi.error)}</b>`:''}</div>
+  const nD=(HIN.items||[]).filter(x=>x.type==='disturbance').length;
+  return`${nD?`<button class="btn" data-act="gohin" style="width:100%;justify-content:flex-start;margin-bottom:14px;border-color:var(--acc)"><svg width="18" height="18" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="var(--acc)"/><path d="M10 8v4M10 14.5v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>${nD} storing${nD===1?'':'en'} op het spoor</button>`:''}<div class="kp"><div><b>${fmt(inView)}</b><span>in beeld</span></div><div><b>${fmt(mov)}</b><span>rijdend</span></div><div><b>${fmt(late)}</b><span>5 min of meer vertraging</span></div><div><b>${dN?(dS/dN).toFixed(1):'—'}</b><span>gem. vertraging (min)</span></div></div>
+  <h2>${STAT?fmt(STAT.fi.trains+STAT.tr.trains)+' treinen':'Verbinden met server…'}</h2><div class="dsub">${STAT?`${fmt(STAT.fi.trains)} met GPS (Finland) · ${fmt(STAT.tr.trains)} geschat (overige landen)`:''}${STAT&&STAT.tr.error?`<br><b style="color:var(--acc)">${esc(STAT.tr.error)}</b>`:''}${STAT&&STAT.fi.error?`<br><b style="color:var(--acc)">${esc(STAT.fi.error)}</b>`:''}</div>
   <h3 class="s">Per type · tik om te filteren</h3><div class="bars">${CK.map(k=>bar(CAT[k][0],`var(--t-${CAT[k][1]})`,ty[k]||0,tmx,`data-type="${k}"`,!F.types.has(k))).join('')}</div>
   <h3 class="s">Per land (in beeld)</h3><div class="bars">${cl.length?cl.map(([c,n])=>bar(esc(cn(c)),null,n,cl[0][1],`data-reg="${c}"`)).join(''):'<div class="empty">Nog geen treinen in beeld</div>'}</div>
-  <p class="note">${SRC} Goederentreinen zijn alleen in Finland zichtbaar.</p>`}
+  <p class="note">${SRC} Goederentreinen zijn alleen in Finland zichtbaar. Een land zonder treinen op de kaart heeft (nog) geen open dienstregeling in Transitous.</p>`}
 function stopRow(s,i,arr){const a=s.arr||s.dep,sa=s.sarr||s.sdep,d=dl(a,sa),now=!s.passed&&(i===0||arr[i-1].passed);
   return`<div class="stop${s.passed?' done':''}${now?' next':''}"><span class="dot"></span><span class="nm">${esc(s.name)}${s.track?` <small>spoor ${esc(s.track)}</small>`:''}</span><span class="tm">${s.cancelled?'<b style="color:var(--acc)">vervalt</b>':`${tm(sa)}${d>=1?` <b style="color:var(--acc)">+${d}</b>`:''}`}</span></div>`}
 function shipHTML(){
@@ -408,6 +416,7 @@ function shipHTML(){
   const g=[['Trein',d.name||'—'],['Lijn',d.longName||'—'],['Type',CAT[k][0]+(d.type?` (${d.type})`:'')],['Vervoerder',d.agency||d.op||'—'],['Land',cn(d.cc)||'—'],['Positie',d.gps?'GPS van de trein':'Berekend uit dienstregeling'+(d.rt?' + realtime':'')],['Vertraging',dly!=null?dtxt(dly):'Onbekend'],['Snelheid',v?v.v+' km/u':(d.v!=null?d.v+' km/u':'—')],['Laatste update',d.age!=null?ago(d.age):'nu']].filter(x=>x[1]!=='—'||x[0]==='Trein');
   return`<div class="dtop"><button class="ib" data-act="back" aria-label="Terug">${ic.back}</button><span class="sp"></span><button class="ib" data-act="center" aria-label="Centreren op trein">${ic.tgt}</button><button class="ib${fol?' on':''}" data-act="fol" aria-label="${fol?'Niet meer volgen':'Volgen'}">${ic.star(fol)}</button></div>
   <span class="tt"><i style="background:var(--t-${CAT[k][1]})"></i>${CAT[k][0]}</span> <span class="tt">${d.gps?'GPS':'Geschat'}</span>${d.cancelled?' <span class="tt" style="background:var(--acc);color:#fff">Rijdt niet</span>':''}<h2 class="dn">${esc(d.name||'Trein')}</h2><div class="dsub">${b?'Richting '+esc(b.name):esc(d.headsign||'')}${d.agency?' · '+esc(d.agency):''}</div>${rt}
+  ${d.alerts&&d.alerts.length?`<h3 class="s" style="margin-top:0;color:var(--acc)">Meldingen van de vervoerder</h3>${d.alerts.map(a=>`<div class="rt" style="margin:0 0 8px;border-left:4px solid var(--acc)"><b style="display:block;font-size:16px">${esc(a.h)}</b>${a.d&&a.d!==a.h?`<div style="white-space:pre-line;margin-top:4px;font-size:15px">${esc(a.d)}</div>`:''}${a.url?`<a href="${esc(a.url)}" target="_blank" rel="noopener" style="color:inherit;font-size:14px">Meer info</a>`:''}</div>`).join('')}`:''}
   <div class="live"><div><b>${v?v.v:(d.v??'—')}</b><span>km/u</span></div><div><b style="${dly>=5?'color:var(--acc)':''}">${dly!=null?(dly>0?'+':'')+dly:'—'}</b><span>min vertraging</span></div><div><b>${st.filter(s=>!s.passed).length}</b><span>haltes te gaan</span></div></div>
   <h3 class="s" style="margin-top:0">Dienstregeling</h3><div class="stops">${st.map(stopRow).join('')||'<div class="empty">Geen haltes bekend</div>'}</div>
   ${ydBlock(d.yd,'Dezelfde trein gisteren (Infrabel)')}
@@ -427,15 +436,15 @@ const hfmt=new Intl.DateTimeFormat('nl-BE',{weekday:'short',day:'numeric',month:
 const dd2=x=>{if(!x)return'';const t=Date.parse(x);return isNaN(t)?String(x):new Date(t).toLocaleDateString('nl-BE',{day:'numeric',month:'short',year:'numeric'})};
 const hzCol=t=>t==='disturbance'?'var(--acc)':t==='planned'?'var(--t-blk)':'var(--mut)';
 const hzRow=it=>`<button data-hz="${esc(it.id)}"><i style="background:${hzCol(it.type)}"></i><span>${esc(it.title)}<small>${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')+(it.desc?' · '+it.desc:'')):esc((it.desc||'').slice(0,90))}</small></span><em>${it.ts?hfmt.format(new Date(it.ts)).replace(',',''):''}${!it.lines&&!it.point?'<br><small>niet op kaart</small>':''}</em></button>`;
-function hinHTML(){const D=HIN.items.filter(x=>x.type==='disturbance'),P=HIN.items.filter(x=>x.type==='planned'),T=HIN.tcr||[];
-  return`<h2>Hinder op het Belgische spoor</h2><div class="dsub">${D.length} storing${D.length===1?'':'en'} · ${P.length} geplande werken${HIN.err?`<br><b style="color:var(--acc)">${esc(HIN.err)}</b>`:''}</div>
-  <h3 class="s">Storingen nu</h3><div class="lst">${D.map(hzRow).join('')||'<div class="empty">Geen storingen gemeld</div>'}</div>
-  <h3 class="s">Geplande werken (NMBS)</h3><div class="lst">${P.map(hzRow).join('')||'<div class="empty">Geen geplande werken gemeld</div>'}</div>
-  ${T.length?`<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600;color:var(--mut)">Werken op lange termijn (Infrabel, ${T.length})</summary><div class="lst" style="margin-top:6px">${T.slice(0,80).map(hzRow).join('')}</div><div class="acts"><button class="btn${LAY.tcr?' pri':''}" data-act="tcr">${LAY.tcr?'Verberg':'Toon'} op kaart</button></div></details>`:''}
-  <p class="note">Storingen en werken komen van de NMBS (via iRail), werken op lange termijn van Infrabel. Het traject op de kaart is afgeleid uit de stations in het bericht en volgt het spoornet; controleer altijd het originele bericht.</p><hr style="border:0;border-top:1px solid var(--line);margin:22px 0">`}
+function hinHTML(){const all=HIN.items||[],T=HIN.tcr||[],by={};for(const it of all)(by[it.cc||'']=by[it.cc||'']||[]).push(it);
+  const order=Object.keys(by).sort((a,b)=>a==='BE'?-1:b==='BE'?1:cn(a).localeCompare(cn(b),'nl'));const nD=all.filter(x=>x.type==='disturbance').length;
+  return`<h2>Hinder op het spoor</h2><div class="dsub">${nD} storing${nD===1?'':'en'} · ${all.length-nD} geplande werken of beperkingen${HIN.err?`<br><b style="color:var(--acc)">${esc(HIN.err)}</b>`:''}</div>
+  ${order.map(cc=>{const L=by[cc],D=L.filter(x=>x.type==='disturbance'),P=L.filter(x=>x.type!=='disturbance');return`<h3 class="s" style="color:var(--ink);font-size:17px">${esc(cn(cc)||'Overig')}</h3>${D.length?`<div class="lst">${D.map(hzRow).join('')}</div>`:''}${P.length?`<details${D.length?'':' open'} style="margin-top:4px"><summary style="cursor:pointer;color:var(--mut);font-weight:600;padding:6px 0">Geplande werken (${P.length})</summary><div class="lst">${P.slice(0,60).map(hzRow).join('')}</div></details>`:''}`}).join('')||'<div class="empty">Geen storingen of werken gemeld</div>'}
+  ${T.length?`<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600;color:var(--mut)">België: werken op lange termijn (Infrabel, ${T.length})</summary><div class="lst" style="margin-top:6px">${T.slice(0,80).map(hzRow).join('')}</div><div class="acts"><button class="btn${LAY.tcr?' pri':''}" data-act="tcr">${LAY.tcr?'Verberg':'Toon'} op kaart</button></div></details>`:''}
+  <p class="note">Storingen en werken: België via de NMBS (iRail) en Infrabel, Finland via Fintraffic (Finse reizigersberichten staan in het Engels). Voor andere landen zie je meldingen bij de trein of bij het station, als de vervoerder ze publiceert. Het traject op de kaart is afgeleid uit het bericht; controleer altijd het originele bericht.</p><hr style="border:0;border-top:1px solid var(--line);margin:22px 0">`}
 function hzHTML(){const it=[...HIN.items,...HIN.tcr].find(x=>x.id===view.hz);const top=`<div class="dtop"><button class="ib" data-act="back" aria-label="Terug">${ic.back}</button><span class="sp"></span>${it&&(it.lines||it.point)?`<button class="ib" data-act="hzc" aria-label="Toon op kaart">${ic.tgt}</button>`:''}</div>`;
   if(!it)return top+'<div class="empty">Dit bericht is niet meer actief.</div>';
-  return top+`<span class="tt" style="background:${hzCol(it.type)};color:#fff">${HZT[it.type]}</span><h2 class="dn" style="font-size:28px">${esc(it.title)}</h2><div class="dsub">${it.ts?'Gemeld '+esc(hfmt.format(new Date(it.ts))):''}${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')):''}</div>
+  return top+`<span class="tt" style="background:${hzCol(it.type)};color:#fff">${HZT[it.type]}</span> <span class="tt">${esc(cn(it.cc))} · ${it.src==='nmbs'?'NMBS':it.src==='fintraffic'?'Fintraffic':'Infrabel'}</span><h2 class="dn" style="font-size:28px">${esc(it.title)}</h2><div class="dsub">${it.start&&it.type!=='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – '))+' · ':''}${it.ts?'Gemeld '+esc(hfmt.format(new Date(it.ts))):''}${it.lang==='en'?' · origineel bericht in het Engels':''}${it.type==='tcr'?esc([dd2(it.start),dd2(it.end)].filter(Boolean).join(' – ')):''}</div>
   ${it.stations&&it.stations.length?`<div class="rt"><small style="color:var(--mut)">Getroffen ${it.stations.length>1?'traject':'station'}</small><b style="display:block;font:600 21px/1.2 'Barlow Condensed',sans-serif">${it.stations.map(esc).join(' – ')}</b>${it.line?`<small style="color:var(--mut)">Lijn ${esc(it.line)}</small>`:''}</div>`:it.line?`<div class="rt"><b>Lijn ${esc(it.line)}</b></div>`:''}
   ${it.desc?`<p style="white-space:pre-line;margin:14px 0">${esc(it.desc)}</p>`:''}
   ${it.type==='tcr'&&it.raw?`<dl class="g">${it.raw.map(([a,b])=>`<dt>${esc(a.replace(/_/g,' '))}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`:''}
@@ -458,7 +467,8 @@ function portHTML(){
   <span class="tt"><i style="background:var(--ink)"></i>${d&&d.cls?esc(d.cls):'Station'}</span><h2 class="dn">${esc(p.name)}</h2><div class="dsub">${d&&d.nameFr&&d.nameFr!==p.name?esc(d.nameFr)+' · ':''}${esc(cn(p.cc))} · ${p.n} trein${p.n===1?'':'en'} in of bij het station</div>`;
   if(!d)return top+'<div class="empty">Vertrektijden laden…</div>';
   const B=d.board||[],y=d.yd;
-  return top+`${y?`<div class="kp" style="margin-top:16px"><div><b>${pc1(y.pct)}%</b><span>op tijd gisteren</span></div><div><b>+${pc1(y.avg)}</b><span>gem. vertraging (min)</span></div><div><b>${fmt(y.n)}</b><span>aankomsten gisteren</span></div><div><b>+${y.max}</b><span>grootste vertraging (min)</span></div></div>`:''}<h3 class="s">Vertrek en aankomst</h3><div class="lst">${B.map(x=>{const dd=dl(x.dep,x.sdep);return`<button ${x.tripId?`data-ship="${esc(x.tripId)}"`:''}><i style="background:var(--t-${CAT[x.cat]?CAT[x.cat][1]:'unk'})"></i><span>${esc(x.name)} → ${esc(x.to)}<small>${esc(x.agency)}${x.track?' · spoor '+esc(x.track):''}</small></span><em>${x.cancelled?'<b style="color:var(--acc)">vervalt</b>':`${tm(x.sdep)}${dd>=1?`<br><b style="color:var(--acc)">+${dd} min</b>`:x.rt?'<br>op tijd':''}`}</em></button>`}).join('')||`<div class="empty">${d.error?'Vertrektijden niet beschikbaar ('+esc(d.error)+')':'Geen treinen in het komende uur'}</div>`}</div>
+  const SA=[...new Map(B.flatMap(x=>x.alerts||[]).map(a=>[a.h,a])).values()];
+  return top+`${SA.length?`<h3 class="s" style="color:var(--acc)">Meldingen (${SA.length})</h3>${SA.slice(0,4).map(a=>`<div class="rt" style="margin:0 0 8px;border-left:4px solid var(--acc)"><b style="display:block;font-size:16px">${esc(a.h)}</b>${a.d&&a.d!==a.h?`<div style="white-space:pre-line;margin-top:4px;font-size:15px">${esc(a.d.slice(0,400))}</div>`:''}</div>`).join('')}`:''}${y?`<div class="kp" style="margin-top:16px"><div><b>${pc1(y.pct)}%</b><span>op tijd gisteren</span></div><div><b>+${pc1(y.avg)}</b><span>gem. vertraging (min)</span></div><div><b>${fmt(y.n)}</b><span>aankomsten gisteren</span></div><div><b>+${y.max}</b><span>grootste vertraging (min)</span></div></div>`:''}<h3 class="s">Vertrek en aankomst</h3><div class="lst">${B.map(x=>{const dd=dl(x.dep,x.sdep);return`<button ${x.tripId?`data-ship="${esc(x.tripId)}"`:''}><i style="background:var(--t-${CAT[x.cat]?CAT[x.cat][1]:'unk'})"></i><span>${esc(x.name)} → ${esc(x.to)}<small>${esc(x.agency)}${x.track?' · spoor '+esc(x.track):''}</small>${x.alerts&&x.alerts.length?`<small style="color:var(--acc);white-space:normal">${esc(x.alerts[0].h)}${x.alerts.length>1?' (+'+(x.alerts.length-1)+')':''}</small>`:''}</span><em>${x.cancelled?'<b style="color:var(--acc)">vervalt</b>':`${tm(x.sdep)}${dd>=1?`<br><b style="color:var(--acc)">+${dd} min</b>`:x.rt?'<br>op tijd':''}`}</em></button>`}).join('')||`<div class="empty">${d.error?'Vertrektijden niet beschikbaar ('+esc(d.error)+')':'Geen treinen in het komende uur'}</div>`}</div>
   <p class="note">Vertrektijden via Transitous.${y?' Stiptheid van gisteren via Infrabel Open Data.':''} Tik op een trein voor de volledige dienstregeling.</p>`}
 function portsList(){const v=($('#pq')?.value||'').trim().toLowerCase();const a=STS.filter(p=>!v||(p.name+' '+cn(p.cc)).toLowerCase().includes(v)).sort((a,b)=>b.n-a.n||b.size-a.size);const m=Math.max(1,...a.map(o=>o.n));
   return a.map(o=>`<button class="bar" data-port="${o.id}"><span class="l">${esc(o.name)}&nbsp;<small style="color:var(--mut)">${esc(cn(o.cc))}</small></span><span class="n" style="font-weight:500;font-size:14px">${o.n} trein${o.n===1?'':'en'}${o.yd!=null?' · '+pc1(o.yd)+'%':''}</span><span class="k"><span style="width:${o.n/m*100}%;background:var(--acc)"></span></span></button>`).join('')||'<div class="empty">'+(STS.length?'Geen stations gevonden':'Laden…')+'</div>'}
@@ -502,7 +512,7 @@ pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   else if(b.dataset.act==='lines'){LAY.lines=!LAY.lines;$('#lLines').checked=LAY.lines;if(LAY.lines&&!IBL)loadLines();renderPanel()}
   else if(b.dataset.act==='ow'){LAY.ow=!LAY.ow;$('#lOw').checked=LAY.ow;if(LAY.ow){loadOw();goTo(4.4,50.85,Math.max(tf.k,60))}renderPanel()}
   else if(b.dataset.type)togType(b.dataset.type);
-  else if(b.dataset.reg){F.reg=b.dataset.reg;$('#fFlag').value=F.reg;renderChips();goBox(REG[F.reg]?REG[F.reg][1]:START,800)}
+  else if(b.dataset.reg){F.reg=b.dataset.reg;countries();$('#fFlag').value=F.reg;renderChips();const cb=CTRY.find(c=>c.cc===F.reg);goBox(REG[F.reg]?REG[F.reg][1]:cb?[cb.b[0][0],cb.b[0][1],cb.b[1][0],cb.b[1][1]]:START,800)}
   else if(b.dataset.act==='back')back();
   else if(b.dataset.act==='fol'&&DET){const id=DET.id;FOL.has(id)?FOL.delete(id):(FOL.set(id,DET.name||'Trein'),FD.set(id,DET),toast('Je volgt nu '+(DET.name||'deze trein')));saveFol();renderPanel()}
   else if(b.dataset.act==='center'&&DET){const v=V.get(DET.id);const lo=v?v.plo:DET.lo,la=v?v.pla:DET.la;if(lo!=null)goTo(lo,la,Math.max(tf.k,180))}

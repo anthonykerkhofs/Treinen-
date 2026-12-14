@@ -1,11 +1,11 @@
 # Treinzicht
 
-Live kaart van treinen in België, Nederland, Duitsland en Finland, met vertrektijden per station.
+Live kaart van treinen in Europa, met landsgrenzen, vertrektijden per station en storingen.
 
 | Land | Bron | Positie |
 |---|---|---|
 | Finland | Fintraffic / digitraffic.fi (open data, CC BY 4.0) | Echte GPS van de trein |
-| België, Nederland, Duitsland | Transitous (open, gemeenschapsproject) | Berekend uit dienstregeling en realtime vertraging |
+| Overige Europese landen (o.a. België, Nederland, Duitsland, Frankrijk, Zwitserland, Oostenrijk, Denemarken, ...) | Transitous (open, gemeenschapsproject) | Berekend uit dienstregeling en realtime vertraging |
 
 **Extra voor België: Infrabel Open Data** (licentie CC0, geen account nodig)
 
@@ -53,7 +53,10 @@ Transitous is gratis, maar alleen onder deze voorwaarden:
 ## Hoe het werkt
 
 - **Finland:** elke 15 seconden de laatste GPS-posities van alle treinen, plus om de paar minuten het type, vertrek- en eindstation.
-- **België, Nederland, Duitsland:** elke 90 seconden de rijdende treinen per gebied (zes vakken over de drie landen), met hun traject tussen twee haltes. De server berekent daarmee om de paar seconden de positie op het spoor.
+- **Overige landen:** de server haalt alleen de gebieden op die iemand op de kaart bekijkt, in vakken van ongeveer 250 bij 280 km (uitgezoomd grotere vakken met alleen de belangrijkste treinen). Elk vak wordt hoogstens om de 90 seconden vernieuwd, en per ronde hoogstens 10 vakken. Zo blijft het verbruik bij Transitous laag.
+- **Meldingen:** bij een trein of station zie je de meldingen die de vervoerder publiceert (storingen, werken), in het Nederlands als de vervoerder een vertaling heeft.
+- **Finland:** spoorwerken en verkeersbeperkingen (RUMA) en reizigersberichten van Fintraffic staan als hinder op de kaart.
+- **Nederlandse namen:** Belgische stations staan altijd met hun Nederlandse naam (via Infrabel), en Transitous wordt in het Nederlands bevraagd.
 - **Stations:** de vertrektijden worden pas opgehaald als je een station aanklikt en daarna een minuut bewaard.
 - Goederentreinen zijn alleen in Finland zichtbaar; in de andere landen staan die niet in de open dienstregeling.
 
@@ -63,8 +66,8 @@ Transitous is gratis, maar alleen onder deze voorwaarden:
 |---|---|---|
 | `CONTACT` | Je e-mail of GitHub-link voor Transitous | GitHub-profiel |
 | `TRANSITOUS_EVERY` | Seconden tussen twee updates voor BE/NL/DE | `90` |
-| `TRANSITOUS_ZOOM` | Detailniveau van de opvraging (hoger = meer kleine treinen, zwaarder) | `8` |
-| `AREA` | Gebied voor BE/NL/DE als zuid,west,noord,oost | `47.2,2.4,55.2,15.2` |
+| `TRANSITOUS_ZOOM` | Detailniveau van de opvraging bij inzoomen (hoger = meer kleine treinen, zwaarder) | `8` |
+| `TRANSITOUS_MAX_TILES` | Hoeveel vakken per ronde hoogstens worden opgehaald | `10` |
 
 ## Station toevoegen
 
