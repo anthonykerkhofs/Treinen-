@@ -173,11 +173,13 @@ async function loadSX(url, key, kind) {
     const sum = txt(s.Summary || find(s, 'SummaryText')), det = txt(s.Description || find(s, 'DescriptionText') || find(s, 'ReasonText'));
     const all = sum.t + ' ' + det.t;
     if (modes && !/rail/i.test(modes)) continue;
+    // Liften, roltrappen, automaten en dergelijke zijn geen hinder op het spoor
+    if (/lift|aufzug|rolltreppe|ascenseur|escalator|ascensore|scala mobile|billettautomat|automate|distributeur|toilette|wc\b/i.test(sum.t)) continue;
     if (!modes && !/zug|bahn|gleis|strecke|train|treno|ferroviari|rail/i.test(all)) continue;
     const places = [...new Set(find(s, 'StopPlaceName').concat(find(s, 'PlaceName')).map(p => txt(p).t).filter(Boolean))].slice(0, 4);
     const pts = []; for (const n of places) { const p = await geocode(n); if (p) pts.push(p); }
     const now = !st || st <= t0;
-    out.push({ id: 'ch' + (s.SituationNumber || kind + out.length), src: 'ch', cc: 'CH', type: kind === 'u' && now ? 'disturbance' : 'planned', title: strip(sum.t) || places.join(' – ') || 'Melding', desc: strip(det.t).slice(0, 1500), lang: sum.l || det.l, start: st ? new Date(st).toISOString() : null, end: en ? new Date(en).toISOString() : null, ts: st || null, stations: places, lines: pts.length > 1 ? [pts.flat()] : null, point: pts.length === 1 ? pts[0] : null });
+    out.push({ id: 'ch' + (s.SituationNumber || kind + out.length), src: 'ch', cc: 'CH', type: kind === 'u' && now ? 'disturbance' : 'planned', title: (strip(sum.t) || places.join(' – ') || 'Melding').slice(0, 140), desc: strip(det.t).slice(0, 1500), lang: sum.l || det.l, start: st ? new Date(st).toISOString() : null, end: en ? new Date(en).toISOString() : null, ts: st || null, stations: places, lines: pts.length > 1 ? [pts.flat()] : null, point: pts.length === 1 ? pts[0] : null });
     if (out.length >= 80) break;
   }
   return out;
@@ -189,7 +191,8 @@ const CHS = { u: [], p: [], tp: 0 };
 async function loadCH() {
   const t = Date.now(), errs = [];
   if (KEY.chu) await loadSX('https://api.opentransportdata.swiss/la/siri-sx-unplanned', KEY.chu, 'u').then(v => CHS.u = v).catch(e => errs.push('onvoorzien ' + e.message));
-  if (KEY.chp && t - CHS.tp > 60 * 60000) { CHS.tp = t; await loadSX('https://api.opentransportdata.swiss/la/siri-sx', KEY.chp, 'p').then(v => CHS.p = v).catch(e => errs.push('gepland ' + e.message)); }
+  // Gepland: max 48 per dag. Elk uur, en bij 'te veel opvragingen' (429) 3 uur wachten.
+  if (KEY.chp && t - CHS.tp > 60 * 60000) { CHS.tp = t; await loadSX('https://api.opentransportdata.swiss/la/siri-sx', KEY.chp, 'p').then(v => CHS.p = v).catch(e => { if (/429/.test(e.message)) CHS.tp = t + 2 * 60 * 60000; else errs.push('gepland ' + e.message); }); }
   const seen = new Set(CHS.u.map(x => x.id));
   const all = [...CHS.u, ...CHS.p.filter(x => !seen.has(x.id))];
   if (errs.length && !all.length) throw Error(errs.join(', '));

@@ -170,15 +170,18 @@ async function loadFinland() {
   const out = [], t0 = Date.now();
   try {
     for (const kind of ['trafficrestriction', 'trackwork']) {
-      const feats = await fiNotices(kind);
+      const feats = await fiNotices(kind), seen = new Map(), start = out.length;
       for (const ft of feats) {
         const p = ft.properties || ft, lines = [], points = [];
         const st = pk(p, /^state$/i); if (st && /FINISHED|SENT|DRAFT/i.test(st)) continue;
         const sd = Date.parse(pk(p, /start/i) || ''), ed = Date.parse(pk(p, /^end|finish/i) || '');
         if (ed && ed < t0) continue;
-        if (sd && sd > t0 + 14 * 864e5) continue;
+        // Werken: alleen wat nu loopt of binnen 3 dagen begint (Finland publiceert er honderden)
+        if (sd && sd > t0 + (kind === 'trackwork' ? 3 : 14) * 864e5) continue;
         geoParts(ft.geometry, lines, points);
         if (!lines.length && !points.length) continue;
+        const nid = String(pk(p, /^id$/i) || '');
+        if (nid && seen.has(nid)) { const o = seen.get(nid); if (o.lines && lines.length && o.lines.length < 20) o.lines.push(...lines.slice(0, 20 - o.lines.length).map(l => l.flatMap(c => [+c[0].toFixed(5), +c[1].toFixed(5)]))); continue; }
         const lim = limNl(pk(p, /limitation$/i)), descr = pk(p, /limitationDescription|description|reason/i);
         const now = !sd || sd <= t0;
         out.push({
@@ -190,7 +193,11 @@ async function loadFinland() {
           stations: [], lines: lines.length ? lines.slice(0, 20).map(l => l.flatMap(c => [+c[0].toFixed(5), +c[1].toFixed(5)])) : null,
           point: !lines.length && points.length ? points[0] : null
         });
+        if (nid) seen.set(nid, out[out.length - 1]);
       }
+      // Hoogstens 60 per soort: eerst wat al loopt, dan wat het eerst begint
+      const part = out.splice(start).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      out.push(...part.slice(0, 60));
     }
     // Reizigersberichten (Engelse tekst) bij een station, zonder treinnummer = algemene storing
     const r = await fetch('https://rata.digitraffic.fi/api/v1/passenger-information/active', { headers: { 'User-Agent': UA, 'Digitraffic-User': 'Treinzicht/1.0', 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(30000) });
