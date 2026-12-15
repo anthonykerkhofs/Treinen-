@@ -7,7 +7,7 @@ export const OS = { nl: [], fr: [], ch: [], err: {}, t: {}, busy: {} };
 let UA = 'Treinzicht/1.0';
 export const setupStoringen = ua => { UA = ua; };
 const KEY = { nl: process.env.NS_API_KEY, fr: process.env.SNCF_API_KEY, ch: process.env.CH_API_KEY || process.env.CH_UNPLANNED_KEY, chp: process.env.CH_API_KEY, chu: process.env.CH_UNPLANNED_KEY };
-export const keys = () => ({ nl: !!KEY.nl, fr: !!KEY.fr, ch: !!KEY.ch });
+export const keys = () => ({ nl: !!KEY.nl, fr: true, ch: !!KEY.ch });
 const strip = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 const arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
 const r5 = x => Math.round(x * 1e5) / 1e5;
@@ -120,6 +120,101 @@ async function loadFR() {
   return out.slice(0, 250);
 }
 
+
+/* ---------- Frankrijk zonder sleutel: open GTFS-RT Service Alerts van SNCF Voyageurs ---------- */
+// Bron: transport.data.gouv.fr (Licence Ouverte). Berichten bestaan vaak ook in het Nederlands.
+function pb(b, s, e) { // minimale protobuf-lezer: [veldnummer, waarde of [begin, einde]]
+  const f = []; let p = s;
+  const v = () => { let x = 0, m = 1, c; do { c = b[p++]; x += (c & 127) * m; m *= 128 } while (c & 128 && p < e); return x };
+  while (p < e) { const k = v(), n = Math.floor(k / 8), w = k & 7; if (w === 0) f.push([n, v()]); else if (w === 2) { const l = v(); f.push([n, [p, p + l]]); p += l } else if (w === 1) p += 8; else if (w === 5) p += 4; else break }
+  return f;
+}
+const GARES = { m: null, t: 0 };
+async function gares() {
+  if (GARES.m && Date.now() - GARES.t < 24 * 36e5) return GARES.m;
+  const r = await fetch('https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/exports/json?select=nom,codes_uic,position_geographique', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw Error('stations HTTP ' + r.status);
+  const m = new Map();
+  for (const g of await r.json()) { const p = g.position_geographique; if (!p) continue; for (const c of String(g.codes_uic || '').split(/[;,\s]+/)) if (c) { const o = { n: g.nom, c: [r5(p.lon), r5(p.lat)] }; m.set(c, o); m.set(c.slice(0, 7), o) } }
+  // Naamindex om stations in de berichttekst te herkennen ("tussen Soissons en Laon")
+  const idx = new Map();
+  for (const o of new Set(m.values())) {
+    const t = normFR(o.n).split(' ').filter(Boolean);
+    if (!t.length || t.join(' ').length < 4 || FR_NOTNAME.has(t.join(' '))) continue;
+    (idx.get(t[0]) || idx.set(t[0], []).get(t[0])).push({ t, o });
+  }
+  for (const l of idx.values()) l.sort((a, b) => b.t.length - a.t.length);
+  m.idx = idx;
+  GARES.m = m; GARES.t = Date.now(); return m;
+}
+const normFR = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const FR_NOTNAME = new Set(['gare', 'bus', 'train', 'trains', 'lieu', 'port', 'pont', 'centre', 'ville', 'aire', 'mars', 'mai', 'juin', 'mont', 'rue', 'place', 'voie', 'quai', 'nord', 'sud', 'est', 'ouest', 'treinen', 'trein', 'tussen', 'station', 'stations', 'werk', 'lijn', 'ligne']);
+function namesIn(G, text) {
+  const t = normFR(text).split(' '), out = new Map();
+  for (let i = 0; i < t.length; i++) {
+    const L = G.idx.get(t[i]); if (!L) continue;
+    for (const { t: nt, o } of L) { let ok = true; for (let j = 1; j < nt.length; j++) if (t[i + j] !== nt[j]) { ok = false; break } if (ok) { out.set(o.n, o.c); i += nt.length - 1; break } }
+  }
+  return out;
+}
+const FR_SKIP = /hors quai|off platform|buiten het perron|affluence|attendance|drukte|space is limited|places limit|ferm[ée]e? aux voyageurs|closed to passengers|plus d'infos|more information|meer informatie|^\s*:?\s*$|retard|delay|vertraging|ascenseur|escalator|lift|roltrap/i;
+const FR_WORK = /travaux|work|werk|maintenance|onderhoud|chantier/i;
+const FR_KEEP = /travaux|work|werk|interromp|interrupt|onderbro|perturb|storing|disrupt|supprim|cancel|geschrapt|afgeschaft|gr[èe]ve|strike|staking|incident|substitution|vervangend|bus|not served|niet bediend|non desservi|ne s'arr[êe]te|does not stop|accident|panne|defect|d[ée]faillance|signalisation|obstacle|m[ée]t[ée]o|weather|weer/i;
+async function loadFRopen() {
+  const r = await fetch('https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000) });
+  if (!r.ok) throw Error('HTTP ' + r.status);
+  const b = new Uint8Array(await r.arrayBuffer()), td = new TextDecoder(), str = x => td.decode(b.subarray(x[0], x[1]));
+  const tr = x => { const o = {}; for (const [n, y] of pb(b, x[0], x[1])) if (n === 1) { let t = '', l = ''; for (const [m, z] of pb(b, y[0], y[1])) { if (m === 1) t = str(z); if (m === 2) l = str(z) } o[(l || 'fr').slice(0, 2).toLowerCase()] = t } return o };
+  const pick = o => o.nl ? [o.nl, 'nl'] : o.fr ? [o.fr, 'fr'] : o.en ? [o.en, 'en'] : [Object.values(o)[0] || '', ''];
+  const G = await gares(), t0 = Date.now(), grp = new Map();
+  for (const [n, x] of pb(b, 0, b.length)) {
+    if (n !== 2) continue;
+    let id = '', al = null; for (const [m, y] of pb(b, x[0], x[1])) { if (m === 1) id = str(y); if (m === 5) al = y }
+    if (!al) continue;
+    let h = {}, d = {}, st = 0, en = 0; const stops = [];
+    for (const [m, y] of pb(b, al[0], al[1])) {
+      if (m === 10) h = tr(y); else if (m === 11) d = tr(y);
+      else if (m === 1) { for (const [q, z] of pb(b, y[0], y[1])) { if (q === 1 && (!st || z * 1000 < st)) st = z * 1000; if (q === 2 && z * 1000 > en) en = z * 1000 } }
+      else if (m === 5) { for (const [q, z] of pb(b, y[0], y[1])) if (q === 5) stops.push(str(z)) }
+    }
+    if (en && en < t0) continue;
+    if (st && st > t0 + 14 * DAY) continue;
+    const [ht, hl] = pick(h), [dt] = pick(d), head = strip(ht), body = strip(dt), all = head + ' ' + body + ' ' + (h.fr || '') + ' ' + (d.fr || '');
+    if (FR_SKIP.test(head) && !FR_WORK.test(all)) continue;
+    if (!FR_KEEP.test(all)) continue;
+    // Stations: eerst uit de stationscodes van het bericht, anders uit de namen in de tekst
+    const S = new Map();
+    for (const sid of stops) { const c = (sid.match(/(\d{7,8})/) || [])[1]; const s = c && (G.get(c) || G.get(c.slice(0, 7))); if (s) S.set(s.n, s.c) }
+    if (!S.size) { // "tussen Soissons en Laon" / "entre X et Y": dan alleen die twee
+      const m2 = /(?:tussen|entre|between)\s+(.{3,60}?)\s+(?:en|et|and)\s+(.{3,60}?)(?=[.,;:!?)]|\s+(?:op|le|les|on|du|van|vanaf|à|a|tot|jusqu|from|until)\b|$)/i.exec(head + ' ' + (h.fr || '') + ' ' + body);
+      if (m2) { const a = [...namesIn(G, m2[1])][0], z = [...namesIn(G, m2[2])][0]; if (a && z) { S.set(a[0], a[1]); S.set(z[0], z[1]) } }
+    }
+    if (!S.size) for (const [k, v] of namesIn(G, head + ' . ' + (h.fr || '') + ' . ' + body.slice(0, 600))) S.set(k, v);
+    if (!S.size) continue;
+    const key = (FR_WORK.test(all) ? 'W|' : head.replace(/\d+/g, '').trim().toLowerCase() + '|') + [...S.keys()].sort().join(',');
+    let g = grp.get(key);
+    if (!g) grp.set(key, g = { id: 'fr' + id.replace(/\W+/g, '').slice(-14), head, body, lang: hl, st, en, stops: new Map(), n: 0, all });
+    g.n++; if (st && (!g.st || st < g.st)) g.st = st; if (en > g.en) g.en = en;
+    for (const [k, v] of S) g.stops.set(k, v);
+  }
+  const out = [];
+  for (const g of grp.values()) {
+    const S = [...g.stops.entries()];
+    if (!S.length) continue;
+    let lines = null, point = null;
+    if (S.length >= 2 && S.length <= 12) { // ketting van dichtstbijzijnde stations, vanaf het uiterste station
+      const P = S.map(x => x[1]), cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+      let i0 = 0, dm = -1; P.forEach((p, i) => { const dd = (p[0] - cx) ** 2 + (p[1] - cy) ** 2; if (dd > dm) { dm = dd; i0 = i } });
+      const left = P.slice(), ch = [left.splice(i0, 1)[0]];
+      while (left.length) { const l = ch[ch.length - 1]; let bi = 0, bd = 1e9; left.forEach((p, i) => { const dd = (p[0] - l[0]) ** 2 + (p[1] - l[1]) ** 2; if (dd < bd) { bd = dd; bi = i } }); ch.push(left.splice(bi, 1)[0]) }
+      lines = [ch.flat()];
+    } else point = S[0][1];
+    const now = !g.st || g.st <= t0, work = FR_WORK.test(g.all);
+    out.push({ id: g.id, src: 'sncf', cc: 'FR', type: work || !now ? 'planned' : 'disturbance', title: (g.head || 'Melding').slice(0, 140) + (g.n > 1 ? ` (${g.n} treinen)` : ''), desc: g.body.slice(0, 1500), lang: g.lang === 'nl' ? '' : g.lang, start: g.st ? new Date(g.st).toISOString() : null, end: g.en ? new Date(g.en).toISOString() : null, ts: g.st || null, stations: S.slice(0, 10).map(x => x[0]), lines, point });
+  }
+  return out.sort((a, b) => (a.type === 'disturbance' ? 0 : 1) - (b.type === 'disturbance' ? 0 : 1) || (a.ts || 0) - (b.ts || 0)).slice(0, 150);
+}
+
 /* ---------- Zwitserland: SIRI-SX ---------- */
 const GEO = new Map(); // plaatsnaam -> [lon, lat] (opgezocht via Transitous, bewaard)
 async function geocode(name) {
@@ -201,10 +296,10 @@ async function loadCH() {
 }
 
 /* ---------- Verversen ---------- */
-const LOAD = { nl: [loadNL, 5], fr: [loadFR, 10], ch: [loadCH, 5] };
+const LOAD = { nl: [loadNL, 5], fr: [() => KEY.fr ? loadFR() : loadFRopen(), 10], ch: [loadCH, 5] };
 export function refreshStoringen() {
   for (const cc in LOAD) {
-    if (!KEY[cc] || OS.busy[cc] || Date.now() - (OS.t[cc] || 0) < LOAD[cc][1] * 60000) continue;
+    if ((cc !== 'fr' && !KEY[cc]) || OS.busy[cc] || Date.now() - (OS.t[cc] || 0) < LOAD[cc][1] * 60000) continue;
     OS.busy[cc] = true;
     (delete OS.err[cc], LOAD[cc][0]()).then(v => { OS[cc] = v; }).catch(e => { OS.err[cc] = e.message; }).finally(() => { OS.busy[cc] = false; OS.t[cc] = Date.now(); });
   }

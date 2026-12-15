@@ -69,7 +69,7 @@ Transitous is gratis, maar alleen onder deze voorwaarden:
 | `TRANSITOUS_ZOOM` | Detailniveau van de opvraging bij inzoomen (hoger = meer kleine treinen, zwaarder) | `8` |
 | `TRANSITOUS_MAX_TILES` | Hoeveel vakken per ronde hoogstens worden opgehaald | `10` |
 | `NS_API_KEY` | Storingen en werken in Nederland (NS) | leeg = uit |
-| `SNCF_API_KEY` | Storingen en werken in Frankrijk (SNCF) | leeg = uit |
+| `SNCF_API_KEY` | Optioneel: Franse storingen via de SNCF-API in plaats van de open bron | leeg = open bron |
 | `CH_UNPLANNED_KEY` | Onvoorziene storingen in Zwitserland (SIRI-SX Unplanned) | leeg = uit |
 | `CH_API_KEY` | Geplande werken in Zwitserland (SIRI-SX Planned) | leeg = uit |
 
@@ -83,10 +83,8 @@ Deze drie landen vragen elk een gratis sleutel. Zonder sleutel draait alles gewo
 3. Bij *Profile* zie je je *Primary key*. Dat is `NS_API_KEY`.
 4. Abonneer met dezelfde sleutel ook op de **SpoorKaart API** (als die niet al in je product zit). Dan volgen storingen het echte spoor en verschijnt het hele Nederlandse spoornet op de kaart. Zonder SpoorKaart werkt alles nog, maar dan met rechte lijnen tussen de stations.
 
-**Frankrijk (SNCF)**
-1. Ga naar https://numerique.sncf.com/startup/api/ en vraag daar een gratis token aan.
-2. Je krijgt de sleutel per e-mail. Dat is `SNCF_API_KEY`.
-3. Treinzicht vraagt dit hoogstens elke 10 minuten op, dus ruim binnen de gratis limiet.
+**Frankrijk (SNCF)** — geen sleutel nodig
+Treinzicht leest de open storingsberichten van SNCF Voyageurs (GTFS-RT Service Alerts via transport.data.gouv.fr, Licence Ouverte), elke 10 minuten. De berichten zijn er vaak ook in het Nederlands. Stations worden herkend uit de stationscodes of uit de namen in de tekst ("tussen Soissons en Laon") en als lijn tussen die stations getekend. Heb je toch een token van de SNCF-API, zet het dan als `SNCF_API_KEY`; dan gebruikt Treinzicht die bron.
 
 **Zwitserland (opentransportdata.swiss)**
 1. Maak een account op https://api-manager.opentransportdata.swiss en log in.
