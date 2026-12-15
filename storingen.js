@@ -138,13 +138,34 @@ const txt = (node, langs = ['de', 'en', 'fr', 'it']) => {
   return list[0] ? { t: String(list[0].t), l: list[0].l } : { t: '', l: '' };
 };
 function find(o, key, out = []) { if (!o || typeof o !== 'object') return out; for (const k in o) { if (k === key) out.push(...arr(o[k])); find(o[k], key, out); } return out; }
-async function loadSX(url, key, kind) {
+// Leest het SIRI-SX-antwoord stuk voor stuk: het volledige bestand kan tientallen MB groot zijn,
+// te veel om in één keer te verwerken op een kleine server.
+async function* situations(r) {
   const { XMLParser } = await import('fast-xml-parser');
-  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key, 'User-Agent': UA, 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(60000) });
+  const P = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true });
+  const dec = new TextDecoder(), rd = r.body.getReader();
+  const OPEN = /<(?:\w+:)?PtSituationElement[\s>]/, CLOSE = /<\/(?:\w+:)?PtSituationElement>/;
+  let buf = '', total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (value) { buf += dec.decode(value, { stream: true }); total += value.length; }
+      for (;;) {
+        const a = buf.search(OPEN); if (a < 0) { if (buf.length > 4096) buf = buf.slice(-4096); break; }
+        const rest = buf.slice(a), m = CLOSE.exec(rest); if (!m) { buf = rest; if (buf.length > 2e6) buf = ''; break; }
+        const chunk = rest.slice(0, m.index + m[0].length); buf = rest.slice(m.index + m[0].length);
+        if (chunk.length > 3e5 || !/rail|zug|bahn|gleis|strecke|train|treno|ferrovi/i.test(chunk)) continue;
+        try { const o = P.parse(chunk); if (o.PtSituationElement) yield o.PtSituationElement; } catch { }
+      }
+      if (done || total > 120e6) break;
+    }
+  } finally { try { await rd.cancel(); } catch { } }
+}
+async function loadSX(url, key, kind) {
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key, 'User-Agent': UA, 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(90000) });
   if (!r.ok) throw Error('HTTP ' + r.status + (r.status === 401 || r.status === 403 ? ' (sleutel ongeldig?)' : ''));
-  const x = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true }).parse(await r.text());
   const t0 = Date.now(), out = [];
-  for (const s of find(x, 'PtSituationElement')) {
+  for await (const s of situations(r)) {
     const vp = arr(s.ValidityPeriod)[0] || {}, st = Date.parse(vp.StartTime || ''), en = Date.parse(vp.EndTime || '');
     if (en && en < t0) continue;
     if (st && st > t0 + 14 * DAY) continue;
