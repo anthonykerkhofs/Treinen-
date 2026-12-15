@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Treinzicht — live treinen</title>
 <meta name="claude:search" content="Live kaart van treinen in Europa met duidelijke landsgrenzen. Finse treinen met echte GPS, andere landen met posities berekend uit dienstregeling en realtime vertraging. Klik op een trein voor de dienstregeling, vertraging en meldingen, op een station voor vertrektijden, en bekijk storingen en geplande werken op de kaart. Een treinradar in de stijl van een verkeersleidingspost.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#d4381a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Treinzicht">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -388,8 +396,21 @@ let FOL=new Map();try{FOL=new Map(JSON.parse(localStorage.getItem('treinzicht.vo
 const FD=new Map();
 const saveFol=()=>{try{localStorage.setItem('treinzicht.volg',JSON.stringify([...FOL]))}catch(e){}$('#fc').textContent=FOL.size};
 function toast(m){const d=document.createElement('div');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),4500)}
-async function pollFol(){for(const id of FOL.keys()){try{const d=await api('/api/train/'+encodeURIComponent(id));const o=FD.get(id);if(o&&!o.gone&&d.stops&&o.stops){const a=d.stops[d.stops.length-1],b=o.stops[o.stops.length-1];if(a&&b&&a.passed&&!b.passed)toast(`${d.name||FOL.get(id)} is aangekomen in ${a.name}`)}FD.set(id,d);if(d.name)FOL.set(id,d.name)}catch(e){}}saveFol()}
+const nOK=()=>'Notification' in window&&Notification.permission==='granted';
+async function notify(title,body,tag){toast(title+(body?' · '+body:''));if(!nOK())return;try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)r.showNotification(title,{body,tag,icon:'icon-192.png',badge:'icon-192.png'});else new Notification(title,{body,tag,icon:'icon-192.png'})}catch(e){}}
+async function askNotif(){if(!('Notification' in window)){toast('Meldingen worden niet ondersteund in deze browser. Zet Treinzicht op je beginscherm en open het daar.');return}const p=await Notification.requestPermission();toast(p==='granted'?'Meldingen staan aan':'Meldingen staan uit');renderPanel()}
+const nextStop=d=>(d.stops||[]).find(s=>!s.passed);
+async function pollFol(){for(const id of FOL.keys()){try{const d=await api('/api/train/'+encodeURIComponent(id));const o=FD.get(id),nm=d.name||FOL.get(id);
+  if(o&&!o.gone&&d.stops&&o.stops){
+    const a=d.stops[d.stops.length-1],b=o.stops[o.stops.length-1];
+    if(a&&b&&a.passed&&!b.passed)notify(`${nm} is aangekomen`,a.name,id+'-a');
+    if(d.cancelled&&!o.cancelled)notify(`${nm} rijdt niet`,'',id+'-c');
+    else{const cs=d.stops.filter(s=>s.cancelled&&!s.passed).map(s=>s.name),os=new Set(o.stops.filter(s=>s.cancelled).map(s=>s.name)),nw=cs.filter(n=>!os.has(n));if(nw.length)notify(`${nm} stopt niet in ${nw.slice(0,3).join(', ')}`,'',id+'-s')}
+    if(d.delay!=null&&o.delay!=null&&Math.abs(d.delay-o.delay)>=5)notify(`${nm}: ${d.delay>0?'+'+d.delay+' min vertraging':'weer op tijd'}`,d.delay>o.delay?'Vertraging opgelopen':'Vertraging ingelopen',id+'-d');
+    const n1=nextStop(d),n0=n1&&o.stops.find(s=>s.name===n1.name);if(n1&&n0&&n1.track&&n0.track&&n1.track!==n0.track)notify(`${nm}: spoorwijziging in ${n1.name}`,`Nu spoor ${n1.track} (was ${n0.track})`,id+'-p');
+  }FD.set(id,d);if(d.name)FOL.set(id,d.name)}catch(e){}}saveFol()}
 setInterval(pollFol,60000);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------- Zoeken ---------- */
 const q=$('#q'),res=$('#res');let hits=[],hi=0,qt=null;
@@ -415,7 +436,7 @@ function ovHTML(){
   for(const v of V.values()){if(!v.vis)continue;tot++;v.v>=3?mov++:stop++;if(v.delay!=null){dS+=Math.max(0,v.delay);dN++;if(v.delay>=5)late++}ty[v.k]=(ty[v.k]||0)+1;if(v.cc)cc[v.cc]=(cc[v.cc]||0)+1}
   const tmx=Math.max(1,...CK.map(k=>ty[k]||0)),cl=Object.entries(cc).sort((a,b)=>b[1]-a[1]);
   const nD=(HIN.items||[]).filter(x=>x.type==='disturbance').length;
-  return`${nD?`<button class="btn" data-act="gohin" style="width:100%;justify-content:flex-start;margin-bottom:14px;border-color:var(--acc)"><svg width="18" height="18" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="var(--acc)"/><path d="M10 8v4M10 14.5v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>${nD} storing${nD===1?'':'en'} op het spoor</button>`:''}<div class="kp"><div><b>${fmt(inView)}</b><span>in beeld</span></div><div><b>${fmt(mov)}</b><span>rijdend</span></div><div><b>${fmt(late)}</b><span>5 min of meer vertraging</span></div><div><b>${dN?(dS/dN).toFixed(1):'—'}</b><span>gem. vertraging (min)</span></div></div>
+  return`${favBtns()}${nD?`<button class="btn" data-act="gohin" style="width:100%;justify-content:flex-start;margin-bottom:14px;border-color:var(--acc)"><svg width="18" height="18" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="var(--acc)"/><path d="M10 8v4M10 14.5v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>${nD} storing${nD===1?'':'en'} op het spoor</button>`:''}<div class="kp"><div><b>${fmt(inView)}</b><span>in beeld</span></div><div><b>${fmt(mov)}</b><span>rijdend</span></div><div><b>${fmt(late)}</b><span>5 min of meer vertraging</span></div><div><b>${dN?(dS/dN).toFixed(1):'—'}</b><span>gem. vertraging (min)</span></div></div>
   <h2>${STAT?fmt(STAT.fi.trains+STAT.tr.trains)+' treinen':'Verbinden met server…'}</h2><div class="dsub">${STAT?`${fmt(STAT.fi.trains)} met GPS (Finland) · ${fmt(STAT.tr.trains)} geschat (overige landen)`:''}${STAT&&STAT.tr.error?`<br><b style="color:var(--acc)">${esc(STAT.tr.error)}</b>`:''}${STAT&&STAT.fi.error?`<br><b style="color:var(--acc)">${esc(STAT.fi.error)}</b>`:''}</div>
   <h3 class="s">Per type · tik om te filteren</h3><div class="bars">${CK.map(k=>bar(CAT[k][0],`var(--t-${CAT[k][1]})`,ty[k]||0,tmx,`data-type="${k}"`,!F.types.has(k))).join('')}</div>
   <h3 class="s">Per land (in beeld)</h3><div class="bars">${cl.length?cl.map(([c,n])=>bar(esc(cn(c)),null,n,cl[0][1],`data-reg="${c}"`)).join(''):'<div class="empty">Nog geen treinen in beeld</div>'}</div>
@@ -482,17 +503,21 @@ function ibHTML(){const d=IBS;if(!d)return hinHTML()+'<div class="empty">Infrabe
   <p class="note">Bron: Infrabel Open Data (CC0). Deze gegevens zijn niet live: de stiptheid gaat over gisteren, de incidenten en maandcijfers worden maandelijks bijgewerkt. ${fmt(d.stations||0)} Belgische stations en stopplaatsen staan op de kaart.</p>`}
 function portHTML(){
   const p=PI[view.port],d=PDET;if(!p)return'<div class="empty">Laden…</div>';
-  const top=`<div class="dtop"><button class="ib" data-act="back" aria-label="Terug">${ic.back}</button><span class="sp"></span><button class="ib" data-act="pcenter" aria-label="Centreren op station">${ic.tgt}</button></div>
+  const top=`<div class="dtop"><button class="ib" data-act="back" aria-label="Terug">${ic.back}</button><span class="sp"></span><button class="ib" data-act="pcenter" aria-label="Centreren op station">${ic.tgt}</button><button class="ib${FAV.has(p.id)?' on':''}" data-act="pfav" aria-label="${FAV.has(p.id)?'Niet meer vastpinnen':'Vastpinnen als favoriet'}">${ic.star(FAV.has(p.id))}</button></div>
   <span class="tt"><i style="background:var(--ink)"></i>${d&&d.cls?esc(d.cls):'Station'}</span><h2 class="dn">${esc(p.name)}</h2><div class="dsub">${d&&d.nameFr&&d.nameFr!==p.name?esc(d.nameFr)+' · ':''}${esc(cn(p.cc))} · ${p.n} trein${p.n===1?'':'en'} in of bij het station</div>`;
   if(!d)return top+'<div class="empty">Vertrektijden laden…</div>';
   const B=d.board||[],y=d.yd;
   const SA=[...new Map(B.flatMap(x=>x.alerts||[]).map(a=>[a.h,a])).values()];
   return top+`${SA.length?`<h3 class="s" style="color:var(--acc)">Meldingen (${SA.length})</h3>${SA.slice(0,4).map(a=>`<div class="rt" style="margin:0 0 8px;border-left:4px solid var(--acc)"><b style="display:block;font-size:16px">${esc(a.h)}</b>${a.d&&a.d!==a.h?`<div style="white-space:pre-line;margin-top:4px;font-size:15px">${esc(a.d.slice(0,400))}</div>`:''}</div>`).join('')}`:''}${y?`<div class="kp" style="margin-top:16px"><div><b>${pc1(y.pct)}%</b><span>op tijd gisteren</span></div><div><b>+${pc1(y.avg)}</b><span>gem. vertraging (min)</span></div><div><b>${fmt(y.n)}</b><span>aankomsten gisteren</span></div><div><b>+${y.max}</b><span>grootste vertraging (min)</span></div></div>`:''}<h3 class="s">Vertrek en aankomst</h3><div class="lst">${B.map(x=>{const dd=dl(x.dep,x.sdep);return`<button ${x.tripId?`data-ship="${esc(x.tripId)}"`:''}><i style="background:var(--t-${CAT[x.cat]?CAT[x.cat][1]:'unk'})"></i><span>${esc(x.name)} → ${esc(x.to)}<small>${esc(x.agency)}${x.track?' · spoor '+esc(x.track):''}</small>${x.alerts&&x.alerts.length?`<small style="color:var(--acc);white-space:normal">${esc(x.alerts[0].h)}${x.alerts.length>1?' (+'+(x.alerts.length-1)+')':''}</small>`:''}</span><em>${x.cancelled?'<b style="color:var(--acc)">vervalt</b>':`${tm(x.sdep)}${dd>=1?`<br><b style="color:var(--acc)">+${dd} min</b>`:x.rt?'<br>op tijd':''}`}</em></button>`}).join('')||`<div class="empty">${d.error?'Vertrektijden niet beschikbaar ('+esc(d.error)+')':'Geen treinen in het komende uur'}</div>`}</div>
   <p class="note">Vertrektijden via Transitous.${y?' Stiptheid van gisteren via Infrabel Open Data.':''} Tik op een trein voor de volledige dienstregeling.</p>`}
-function portsList(){const v=($('#pq')?.value||'').trim().toLowerCase();const a=STS.filter(p=>!v||(p.name+' '+cn(p.cc)).toLowerCase().includes(v)).sort((a,b)=>b.n-a.n||b.size-a.size);const m=Math.max(1,...a.map(o=>o.n));
-  return a.map(o=>`<button class="bar" data-port="${o.id}"><span class="l">${esc(o.name)}&nbsp;<small style="color:var(--mut)">${esc(cn(o.cc))}</small></span><span class="n" style="font-weight:500;font-size:14px">${o.n} trein${o.n===1?'':'en'}${o.yd!=null?' · '+pc1(o.yd)+'%':''}</span><span class="k"><span style="width:${o.n/m*100}%;background:var(--acc)"></span></span></button>`).join('')||'<div class="empty">'+(STS.length?'Geen stations gevonden':'Laden…')+'</div>'}
-function folHTML(){if(!FOL.size)return'<div class="empty"><h2 style="margin-bottom:8px">Nog geen treinen gevolgd</h2>Open een trein en tik op de ster. Je krijgt een melding zodra hij aankomt.</div>';
-  return`<h2>${FOL.size} gevolgd</h2><div class="lst">${[...FOL].map(([id,n])=>{const d=FD.get(id),k=d&&d.cat||'oth',b=d&&d.stops&&d.stops[d.stops.length-1];return`<button data-ship="${esc(id)}"><i style="background:var(--t-${CAT[k][1]})"></i><span>${esc(n)}<small>${b?'→ '+esc(b.name):''}</small></span><em>${!d?'…':d.gone?'Rijdt niet meer':d.delay!=null?dtxt(d.delay):''}</em></button>`}).join('')}</div>`}
+let FAV=new Set();try{FAV=new Set(JSON.parse(localStorage.getItem('tz.fav')||'[]'))}catch(e){}
+const saveFav=()=>{try{localStorage.setItem('tz.fav',JSON.stringify([...FAV]))}catch(e){}};
+const favBtns=()=>{const L=[...FAV].map(id=>PI[id]).filter(Boolean);return L.length?`<div class="acts" style="margin:0 0 14px">${L.map(p=>`<button class="btn" data-port="${p.id}">${ic.star(true)}${esc(p.name)}</button>`).join('')}</div>`:''};
+function portsList(){const v=($('#pq')?.value||'').trim().toLowerCase();const a=STS.filter(p=>!v||(p.name+' '+cn(p.cc)).toLowerCase().includes(v)).sort((a,b)=>(FAV.has(b.id)-FAV.has(a.id))||b.n-a.n||b.size-a.size);const m=Math.max(1,...a.map(o=>o.n));
+  return a.map(o=>`<button class="bar" data-port="${o.id}"><span class="l">${FAV.has(o.id)?'★ ':''}${esc(o.name)}&nbsp;<small style="color:var(--mut)">${esc(cn(o.cc))}</small></span><span class="n" style="font-weight:500;font-size:14px">${o.n} trein${o.n===1?'':'en'}${o.yd!=null?' · '+pc1(o.yd)+'%':''}</span><span class="k"><span style="width:${o.n/m*100}%;background:var(--acc)"></span></span></button>`).join('')||'<div class="empty">'+(STS.length?'Geen stations gevonden':'Laden…')+'</div>'}
+const notifBox=()=>`<div class="rt" style="margin-top:16px"><b style="display:block">Meldingen op dit toestel</b><small style="color:var(--mut)">Bij vertraging (5 min of meer verschil), uitval, overgeslagen haltes, spoorwijziging en aankomst. Werkt zolang Treinzicht open staat, ook als app op je beginscherm.</small><div class="acts" style="margin-top:8px">${nOK()?'<span class="tt" style="background:var(--t-ror);color:#fff">Meldingen staan aan</span>':`<button class="btn pri" data-act="notif">Meldingen aanzetten</button>`}</div></div>`;
+function folHTML(){if(!FOL.size)return'<div class="empty"><h2 style="margin-bottom:8px">Nog geen treinen gevolgd</h2>Open een trein en tik op de ster. Je krijgt een melding bij vertraging, uitval, spoorwijziging en aankomst.</div>'+notifBox();
+  return`<h2>${FOL.size} gevolgd</h2><div class="lst">${[...FOL].map(([id,n])=>{const d=FD.get(id),k=d&&d.cat||'oth',b=d&&d.stops&&d.stops[d.stops.length-1];return`<button data-ship="${esc(id)}"><i style="background:var(--t-${CAT[k][1]})"></i><span>${esc(n)}<small>${b?'→ '+esc(b.name):''}</small></span><em>${!d?'…':d.gone?'Rijdt niet meer':d.delay!=null?dtxt(d.delay):''}</em></button>`}).join('')}</div>`+notifBox()}
 function renderPanel(){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',view.ship==null&&view.port==null&&view.yd==null&&view.hz==null&&view.tab===b.dataset.tab));
   if(view.ship!=null)pc.innerHTML=shipHTML();
@@ -534,6 +559,8 @@ pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   else if(b.dataset.reg){F.reg=b.dataset.reg;countries();$('#fFlag').value=F.reg;renderChips();const cb=CTRY.find(c=>c.cc===F.reg);goBox(REG[F.reg]?REG[F.reg][1]:cb?[cb.b[0][0],cb.b[0][1],cb.b[1][0],cb.b[1][1]]:START,800)}
   else if(b.dataset.act==='back')back();
   else if(b.dataset.act==='fol'&&DET){const id=DET.id;FOL.has(id)?FOL.delete(id):(FOL.set(id,DET.name||'Trein'),FD.set(id,DET),toast('Je volgt nu '+(DET.name||'deze trein')));saveFol();renderPanel()}
+  else if(b.dataset.act==='pfav'){const id=view.port;FAV.has(id)?FAV.delete(id):(FAV.add(id),toast((PI[id]?PI[id].name:'Station')+' staat nu bij je stations'));saveFav();renderPanel()}
+  else if(b.dataset.act==='notif'){askNotif()}
   else if(b.dataset.act==='center'&&DET){const v=V.get(DET.id);const lo=v?v.plo:DET.lo,la=v?v.pla:DET.la;if(lo!=null)goTo(lo,la,Math.max(tf.k,180))}
   else if(b.dataset.act==='pcenter'){const p=PI[view.port];if(p)goTo(p.lon,p.lat,Math.max(tf.k,250))}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&(view.ship!=null||view.port!=null)&&document.activeElement!==q)back()});

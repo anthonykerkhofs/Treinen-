@@ -15,7 +15,7 @@ import { setupStoringen, refreshStoringen, storingen, OS, keys, NSNET, loadNSNet
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PUB = existsSync(join(DIR, 'public', 'index.html')) ? join(DIR, 'public') : DIR;
-const FILES = new Set(['index.html', 'land-110m.json', 'land-50m.json', 'countries-50m.json']);
+const FILES = new Set(['index.html', 'land-110m.json', 'land-50m.json', 'countries-50m.json', 'manifest.webmanifest', 'sw.js', 'icon-180.png', 'icon-192.png', 'icon-512.png']);
 const PORT = +process.env.PORT || 3000;
 const CONTACT = process.env.CONTACT || 'https://github.com/anthonykerkhofs';
 const UA = `Treinzicht/1.0 (${CONTACT})`;
@@ -316,7 +316,7 @@ function send(req, res, body, type = 'application/json; charset=utf-8', cache = 
   h['Content-Length'] = buf.length;
   res.writeHead(200, h); res.end(buf);
 }
-const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png' };
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
